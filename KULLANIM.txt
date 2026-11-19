@@ -1,0 +1,97 @@
+FOTOKOPİ SAYAC — NASIL KULLANILIR
+==================================
+
+PENCERELİ SÜRÜM (önerilen)
+--------------------------
+1. Başlat > "cmd" yazıp Enter'a basın (komut ekranı açılır)
+2. Şu satırı kopyalayıp yapıştırın ve Enter'a basın:
+
+   python "C:\Users\kadir\Desktop\evren-test\fotokopi-sayac\sayac_gui.py"
+
+   (Proje başka klasöre taşındıysa yolu ona göre değiştirin.)
+
+3. Pencerede: "Klasör Seç" veya "Dosya Ekle" ile dosyaları listeleyin
+   (sürükle-bırak da çalışır). Dosyalar arka planda sayılır.
+4. Tablodan dosya seçip Kopya / Baskı / Renk / Kâğıt değerlerini değiştirin,
+   "Uygula". ("Otomatik" seçilirse renk ve kâğıt dosyadan bulunur.)
+5. Yazdırmak için: alttaki yazıcı listesinden yazıcıyı seçin, "Yazdır"a basın.
+   Önce sayım özeti ve onay penceresi çıkar. Basılan satır "BASILDI" olur;
+   aynı dosya tekrar seçilirse program ayrıca sorar.
+6. "CSV Kaydet" ile sonucu Excel'de açılabilen dosyaya kaydedin.
+
+SUNUCUDAN GELEN İŞLER (müşteri telefonu)
+----------------------------------------
+- Müşteri QR kodu okutup dosyasını gönderince iş birkaç saniye içinde
+  tabloya kendiliğinden düşer. Sıra numarası ve müşterinin seçtiği ayarlar
+  hazır gelir; siz isterseniz değiştirip "Yazdır"a basarsınız.
+- Dosya programa indiği anda sunucudan silinir; size ulaşan iş kaybolmaz.
+- Program kapalıyken gelen işler açılışta tabloya geri gelir.
+- Alt satırdaki "Sunucu bağlantısı..." yazısı bağlantının durumunu söyler.
+- "QR Kod Çıktısı" düğmesi, dükkana asılacak QR kodu yazdırılabilir sayfa
+  olarak hazırlar (tarayıcı açılır; Ctrl+P ile kâğıda basın).
+- Bağlantı için `ayarlar.json` içindeki `sunucu_adresi` ve
+  `sunucu_anahtari` dolu olmalı. Anahtar, sunucu kurulurken belirlenen
+  gizli değerdir; boşsa program sunucuya bağlanmaz.
+- Bağlantı gelmezse program normal çalışmaya devam eder; "Dosya Ekle" ile
+  elle iş ekleyebilirsiniz.
+
+YAZDIRMA
+--------
+- Baskı hep PDF'ten yapılır: PDF aynen, resimler ve Word/PowerPoint dosyaları
+  PDF'e çevrilerek gönderilir.
+- Ayarların (renk, çift yüz, kâğıt, kopya) gerçekten tutması için SumatraPDF
+  gerekir. SumatraPDF.exe'yi bu klasöre (veya programın yanına) koyun; program
+  onu kendisi bulur. Yoksa baskı YAPILMAZ; "Yazdır"a basınca program eksik
+  aracı söyler.
+- Word/PowerPoint için LibreOffice ya da Microsoft Office gerekir. Dosya
+  eklenirken bir kez PDF'e çevrilir; sayfa sayısı, renk ve kâğıt o PDF'ten
+  okunur, baskı da ondan yapılır.
+- `ayarlar.json`: renkli ve siyah-beyaz yazıcının Windows'taki adları
+  (`renkli_yazici`, `siyah_beyaz_yazici`; boş bırakılabilir). Ad yazılırsa
+  program o yazıcıyı kendisi seçer. Renkli iş siyah-beyaz yazıcıya
+  gönderilecekse ayrıca sorar. Dosya yoksa program varsayılanlarla oluşturur.
+- A4'e yakın ölçüler (Letter, 16:9 slayt) sessizce A4 sayılır. A4'ten belirgin
+  büyük ama A3 olmayan ölçüde A4 kullanılır; tabloda "A4*" görünür.
+
+KOMUT SATIRI SÜRÜMÜ (hızlı toplu sayım)
+----------------------------------------
+   python sayac.py "C:\dosyalarin\klasoru"             (tek yüz, 1 kopya)
+   python sayac.py "C:\dosyalarin\klasoru" --cift      (çift yüz)
+   python sayac.py "C:\dosyalarin\klasoru" --kopya 3   (3 kopya)
+
+FİYATLAR
+--------
+fotokopi-sayac klasöründeki "fiyatlar.json" dosyasını Not Defteri ile açın.
+  tek_yuz        : siyah-beyaz, tek yüz — YÜZ başına fiyat
+  cift_yuz       : siyah-beyaz, çift yüz — YAPRAK başına fiyat
+  tek_yuz_renkli : renkli, tek yüz — YÜZ başına fiyat
+  cift_yuz_renkli: renkli, çift yüz — YAPRAK başına fiyat
+  dosya_tamami_renkli: "true" ise "Renkli" seçilen dosyanın TÜM yüzleri renkli
+                       fiyattan sayılır. "false" (varsayılan) ise yalnızca
+                       gerçekten renkli sayfalar renkli, kalanlar siyah-beyaz.
+
+Örnek: 22 sayfa çift yüz = 11 yaprak. Yaprak fiyatı iki yüze eşit
+paylaştırılır; tek yüzü renkli, diğer yüzü siyah-beyaz bir yaprakta her
+yüz kendi fiyatını öder. Son yaprağın boş kalan yüzü ücretlendirilmez.
+
+Nokta kullanın (5.00 gibi), virgül değil. Değişiklikten sonra pencerede
+"Fiyatları Yenile" düğmesine basın ya da programı yeniden açın.
+Fiyat dosyası bozuk/eksikse program uyarı gösterir (artık sessiz kalmaz).
+
+ÖNEMLİ NOTLAR
+-------------
+- PDF ve resimler (jpg, png, tif) tam sayılır; çok sayfalı TIFF'lerde
+  gerçek sayfa sayısı kullanılır.
+- PowerPoint: .pptx slayt sayısı dosyanın içinden okunur; .ppt için
+  LibreOffice gerekir.
+- Word dosyaları: Microsoft Word / LibreOffice yoksa sayfa sayısı dosya
+  içi bilgiden okunur ve TAHMİNİ işaretlenir (tabloda turuncu).
+  Word dosyalarında renk kontrolü yapılamaz; siyah-beyaz sayılır ve bu
+  durum "Not" sütununda UYARI olarak görünür (tabloda sarı).
+- PDF'te bir sayfanın renk kontrolü yapılamazsa o sayfa siyah-beyaz
+  sayılır; hangi sayfalar olduğu "Not" sütununda yazar.
+- Sayılamayan dosyalar kırmızı görünür, nedeni "Not" sütununda yazar;
+  program asla çökmez.
+- CSV yazılamazsa (dosya Excel'de açıksa) program uyarı verir.
+- Sonuç "sayac_sonuc.csv" dosyasına kaydedilir; Excel'de Türkçe karakterler
+  bozulmadan açılır.

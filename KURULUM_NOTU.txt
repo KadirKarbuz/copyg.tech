@@ -1,0 +1,33 @@
+FOTOKOPİ SAYAÇ — KURULUM NOTU
+=============================
+
+DİĞER BİLGİSAYARDA KURULUM (Python GEREKMEZ):
+
+1. Bu ZIP'i (örn. "fotokopi-sayac" klasörüne) açın.
+2. Klasörün içinde şunlar olacak:
+   - sayac_gui.exe   → programın kendisi
+   - fiyatlar.json   → fiyat ayarları (BUNU SİLMEYİN!)
+   - ayarlar.json    → yazıcı adları ve sunucu adresi/anahtarı
+   - SumatraPDF.exe  → baskı ayarları için gerekli (elle konur)
+   - KULLANIM.txt    → nasıl kullanılır
+   - KURULUM_NOTU.txt→ bu not
+3. sayac_gui.exe'ye çift tıklayın. Başka hiçbir şey kurulmaz.
+
+ÖNEMLİ:
+- fiyatlar.json her zaman EXE'nin YANINDA durmalı.
+- ayarlar.json içine "sunucu_anahtari" yazılmalı; yoksa program sunucudan
+  iş alamaz (elle dosya ekleme yine çalışır). "sunucu_adresi" hazır:
+  https://copyg.tech
+- program_verisi klasörü ilk açılışta kendiliğinden oluşur; gelen işler ve
+  baskı kayıtları oradadır. Silmeyin (yedek için kopyalayın).
+- Fiyatları değiştirmek için fiyatlar.json'ı Not Defteri ile açıp
+  rakamları değiştirin, kaydedin, programı yeniden açın.
+- İlk açılış biraz yavaş olabilir (10-20 saniye) — normaldir.
+
+WINDOWS UYARISI (SmartScreen):
+- "Windows bilinmeyen bir uygulamayı çalıştırmayı engelledi" derse:
+  "Ek bilgi" → "Yine de çalıştır" deyin.
+
+E-POSTA İLE GÖNDERİRKEN:
+- EXE dosyaları bazı e-posta servisleri tarafından engellenir.
+- Gmail 25 MB sınırı var; EXE büyükse WeTransfer veya Google Drive kullanın.

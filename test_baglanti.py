@@ -1,0 +1,321 @@
+# -*- coding: utf-8 -*-
+"""Program ⇄ sunucu bağlantısının otomatik testleri.
+
+Ağ dışına çıkmaz: ya sahte bir istemci ya da bu bilgisayarda açılan
+geçici bir sunucu kullanılır. Yazıcıya gerçek baskı gönderilmez.
+
+Çalıştırma (proje kökünde):
+    python -m unittest test_baglanti -v
+"""
+
+import http.client
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import uuid
+from pathlib import Path
+
+KOK = Path(__file__).resolve().parent
+sys.path.insert(0, str(KOK))
+
+import qr_kod
+import sunucu_istemci
+import sunucu_senkron
+import yerel_kayit
+from sunucu import sunucu
+
+PDF = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
+
+
+class SahteIstemci:
+    """Bellekte iş tutan, ağa çıkmayan istemci."""
+
+    def __init__(self, isler, icerikler):
+        self.isler = {k["id"]: dict(k) for k in isler}
+        self.icerikler = dict(icerikler)
+        self.silme_hatasi = None
+        self.silme_denemeleri = []
+        self.indirme_hatasi = None
+        self.indirme_denemeleri = []
+
+    def isleri_listele(self, durum="bekliyor"):
+        return [dict(k) for k in self.isler.values()
+                if durum is None or k.get("durum") == durum]
+
+    def dosya_indir(self, kayit, hedef_klasor):
+        self.indirme_denemeleri.append(kayit["id"])
+        if self.indirme_hatasi:
+            raise self.indirme_hatasi
+        hedef_klasor = Path(hedef_klasor)
+        hedef_klasor.mkdir(parents=True, exist_ok=True)
+        hedef = hedef_klasor / (kayit["id"][:12] + "_" + kayit["dosya"])
+        hedef.write_bytes(self.icerikler[kayit["id"]])
+        return hedef
+
+    def is_sil(self, is_id):
+        self.silme_denemeleri.append(is_id)
+        if self.silme_hatasi:
+            hata = self.silme_hatasi
+            self.silme_hatasi = None  # yalnızca bu deneme başarısız olsun
+            raise hata
+        if is_id not in self.isler:
+            raise sunucu_istemci.SunucuHatasi("İş bulunamadı.", 404)
+        del self.isler[is_id]
+
+
+def is_kaydi(is_id, ad="a.pdf", boyut=None, sira=1, ayar=None):
+    return {"id": is_id, "sira": sira, "dosya": ad,
+            "boyut": len(PDF) if boyut is None else boyut,
+            "ayar": ayar or {"renk": "sb", "baski": "tek", "kagit": "A4",
+                             "kopya": 1},
+            "durum": "bekliyor", "tarih": "2026-11-16",
+            "olusturma": "2026-11-16T10:00:00"}
+
+
+class SenkronTestleri(unittest.TestCase):
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.yerel = yerel_kayit.YerelKayit(
+            Path(self.gecici.name) / "program_verisi")
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def _senkron(self, isler, icerikler, saat=None):
+        istemci = SahteIstemci(isler, icerikler)
+        return istemci, sunucu_senkron.IsSenkronu(istemci, self.yerel,
+                                                  saat=saat)
+
+    def test_indirir_ve_hemen_sunucudan_siler(self):
+        is_id = uuid.uuid4().hex
+        istemci, senkron = self._senkron([is_kaydi(is_id)],
+                                         {is_id: PDF})
+        sonuc = senkron.yokla()
+        self.assertEqual(len(sonuc["yeni"]), 1)
+        self.assertIsNone(sonuc["sorun"])
+        self.assertNotIn(is_id, istemci.isler)
+        kayit = self.yerel.kayit(is_id)
+        self.assertIsNotNone(kayit)
+        self.assertTrue(kayit["sunucudan_silindi"])
+        self.assertEqual(Path(kayit["indirilen"]).read_bytes(), PDF)
+
+    def test_ayni_is_iki_kez_tabloya_dusmez(self):
+        is_id = uuid.uuid4().hex
+        istemci, senkron = self._senkron([is_kaydi(is_id)],
+                                         {is_id: PDF})
+        # İlk yoklamada silme başarısız: iş sunucuda kalır.
+        istemci.silme_hatasi = sunucu_istemci.BaglantiHatasi("koptu")
+        self.assertEqual(len(senkron.yokla()["yeni"]), 1)
+        self.assertIn(is_id, istemci.isler)
+        self.assertFalse(self.yerel.kayit(is_id)["sunucudan_silindi"])
+        # İkinci yoklama: silme yeniden denenir, iş ikinci kez eklenmez.
+        sonuc = senkron.yokla()
+        self.assertEqual(sonuc["yeni"], [])
+        self.assertEqual(len(self.yerel.isler), 1)
+        self.assertNotIn(is_id, istemci.isler)
+        self.assertTrue(self.yerel.kayit(is_id)["sunucudan_silindi"])
+        self.assertEqual(len(istemci.silme_denemeleri), 2)
+
+    def test_404_zaten_silinmis_sayilir(self):
+        is_id = uuid.uuid4().hex
+        istemci, senkron = self._senkron([is_kaydi(is_id)],
+                                         {is_id: PDF})
+        istemci.silme_hatasi = sunucu_istemci.SunucuHatasi("yok", 404)
+        sonuc = senkron.yokla()
+        self.assertIsNone(sonuc["sorun"])
+        self.assertTrue(self.yerel.kayit(is_id)["sunucudan_silindi"])
+
+    def test_boyut_uyusmazsa_kayit_acilmaz_ve_sunucuda_kalir(self):
+        is_id = uuid.uuid4().hex
+        istemci, senkron = self._senkron(
+            [is_kaydi(is_id, boyut=len(PDF) + 100)], {is_id: PDF})
+        sonuc = senkron.yokla()
+        self.assertEqual(sonuc["yeni"], [])
+        self.assertIn("doğrulanamadı", sonuc["sorun"])
+        self.assertFalse(self.yerel.var_mi(is_id))
+        self.assertIn(is_id, istemci.isler)
+        self.assertFalse((self.yerel.dosyalar / is_id).exists())
+
+    def test_ayarlar_ve_sira_korunur(self):
+        is_id = uuid.uuid4().hex
+        ayar = {"renk": "renkli", "baski": "cift", "kagit": "A3",
+                "kopya": 7}
+        _, senkron = self._senkron(
+            [is_kaydi(is_id, sira=42, ayar=ayar)], {is_id: PDF})
+        senkron.yokla()
+        kayit = self.yerel.kayit(is_id)
+        self.assertEqual(kayit["sira"], 42)
+        self.assertEqual(kayit["ayar"], ayar)
+
+    def test_ust_uste_hatadan_sonra_seyrek_denenir(self):
+        is_id = uuid.uuid4().hex
+        an = [1000.0]
+        istemci, senkron = self._senkron(
+            [is_kaydi(is_id, sira=5)], {is_id: PDF}, saat=lambda: an[0])
+        istemci.indirme_hatasi = sunucu_istemci.SunucuHatasi("bozuk", 500)
+
+        # Eşiğe kadar her yoklamada denenir; henüz tabloda gösterilmez.
+        for deneme in range(1, sunucu_senkron.BASARISIZ_ESIGI):
+            sonuc = senkron.yokla()
+            self.assertEqual(sonuc["yeni"], [])
+            self.assertEqual(sonuc["alinamayan"], [])
+            self.assertEqual(len(istemci.indirme_denemeleri), deneme)
+
+        # Eşikteki hata işi tabloya taşır.
+        sonuc = senkron.yokla()
+        self.assertEqual(len(sonuc["alinamayan"]), 1)
+        bilgi = sonuc["alinamayan"][0]
+        self.assertEqual(bilgi["id"], is_id)
+        self.assertEqual(bilgi["dosya"], "a.pdf")
+        self.assertEqual(len(istemci.indirme_denemeleri), 3)
+
+        # Bekleme süresi dolmadan bir daha denenmez.
+        istemci.indirme_hatasi = None
+        sonuc = senkron.yokla()
+        self.assertEqual(sonuc["yeni"], [])
+        self.assertEqual(len(istemci.indirme_denemeleri), 3)
+        self.assertEqual(len(sonuc["alinamayan"]), 1)
+
+        # Süre dolunca indirilir, sayaç ve yer tutucu temizlenir.
+        an[0] += sunucu_senkron.ILK_BEKLEME_SANIYE + 1
+        sonuc = senkron.yokla()
+        self.assertEqual(len(sonuc["yeni"]), 1)
+        self.assertNotIn(is_id, senkron.hatalar)
+        self.assertEqual(sonuc["alinamayan"], [])
+
+    def test_her_hatada_bekleme_ikiye_katlanir(self):
+        is_id = uuid.uuid4().hex
+        an = [0.0]
+        istemci, senkron = self._senkron(
+            [is_kaydi(is_id)], {is_id: PDF}, saat=lambda: an[0])
+        istemci.indirme_hatasi = sunucu_istemci.SunucuHatasi("bozuk", 500)
+        for _ in range(sunucu_senkron.BASARISIZ_ESIGI):
+            an[0] += 1000
+            senkron.yokla()
+        ilk = senkron.hatalar[is_id]["sonra"] - an[0]
+        self.assertEqual(ilk, sunucu_senkron.ILK_BEKLEME_SANIYE)
+        an[0] += 1000
+        senkron.yokla()
+        ikinci = senkron.hatalar[is_id]["sonra"] - an[0]
+        self.assertEqual(ikinci, sunucu_senkron.ILK_BEKLEME_SANIYE * 2)
+
+
+class UctanUcaTestleri(unittest.TestCase):
+    """Gerçek (yerel) sunucu ile: yükle → indir → doğrula → sil."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name)
+        self.ayarlar = dict(sunucu.VARSAYILAN_AYARLAR)
+        self.ayarlar.update({"saatlik_ip_limiti": 100})
+        self.depo = sunucu.Depo(self.ayarlar, kok=self.kok)
+        self.sunucu = sunucu.UygulamaSunucusu(
+            "127.0.0.1", 0, self.depo, self.ayarlar)
+        self.port = self.sunucu.server_address[1]
+        threading.Thread(target=self.sunucu.serve_forever,
+                         daemon=True).start()
+        self.yerel = yerel_kayit.YerelKayit(self.kok / "program_verisi")
+
+    def tearDown(self):
+        self.sunucu._temizlik_dur = False
+        self.sunucu.shutdown()
+        self.sunucu.server_close()
+        self.gecici.cleanup()
+
+    def _yukle(self, ad, veri):
+        sinir = "----t" + uuid.uuid4().hex
+        govde = (
+            f"--{sinir}\r\nContent-Disposition: form-data; name=\"dosya\"; "
+            f"filename=\"{ad}\"\r\nContent-Type: application/octet-stream"
+            f"\r\n\r\n").encode() + veri + (
+            f"\r\n--{sinir}\r\nContent-Disposition: form-data; "
+            f"name=\"ayarlar\"\r\n\r\n"
+            f"{json.dumps({'renk': 'sb', 'baski': 'tek', 'kagit': 'A4', 'kopya': 2})}"
+            f"\r\n--{sinir}--\r\n").encode()
+        baglanti = http.client.HTTPConnection("127.0.0.1", self.port,
+                                              timeout=10)
+        baglanti.request("POST", "/api/yukle", govde, {
+            "Content-Type": f"multipart/form-data; boundary={sinir}"})
+        cevap = baglanti.getresponse()
+        veri_json = json.loads(cevap.read().decode())
+        baglanti.close()
+        self.assertEqual(cevap.status, 200, veri_json)
+        return veri_json["isler"][0]["id"]
+
+    def test_yukle_indir_dogrula_sil(self):
+        veri = PDF + b"% yedek" * 1000
+        is_id = self._yukle("musteri.pdf", veri)
+        istemci = sunucu_istemci.Istemci(
+            f"http://127.0.0.1:{self.port}",
+            sunucu.VARSAYILAN_AYARLAR["gizli_anahtar"])
+        senkron = sunucu_senkron.IsSenkronu(istemci, self.yerel)
+
+        sonuc = senkron.yokla()
+        self.assertEqual(len(sonuc["yeni"]), 1, sonuc)
+        self.assertEqual(Path(sonuc["yeni"][0]["indirilen"]).read_bytes(), veri)
+        self.assertEqual(istemci.isleri_listele("bekliyor"), [])
+        self.assertEqual(self.depo.isler, {})
+
+        # İkinci yoklama boş: aynı iş tekrar düşmez.
+        self.assertEqual(senkron.yokla()["yeni"], [])
+
+    def test_baski_kaydi_loga_yazilir(self):
+        satir = {"sira": 5, "dosya": "a.pdf", "renk_modu": "Siyah-Beyaz",
+                 "baski": "Tek Yüz", "kagit": "A4", "kopya": 2, "yuz": 3,
+                 "yaprak": 2, "fiyat": 12.5, "sunucu_id": "abc"}
+        kayit = yerel_kayit.baski_kaydi(satir, "Yazıcı", True)
+        self.yerel.baski_kaydet(kayit)
+        satirlar = self.yerel.log_dosyasi.read_text(
+            encoding="utf-8").strip().splitlines()
+        self.assertEqual(len(satirlar), 1)
+        okunan = json.loads(satirlar[0])
+        self.assertEqual(okunan["sunucu_id"], "abc")
+        self.assertEqual(okunan["sonuc"], "basarili")
+        self.assertEqual(okunan["sira"], 5)
+
+
+class QrTestleri(unittest.TestCase):
+    METIN = "https://copyg.tech"
+
+    def test_boyut_ve_bulucular(self):
+        matris = qr_kod.qr_matrisi(self.METIN)
+        # 17 bayt -> 2. sürüm -> 17 + 2*4 = 25 hücre
+        self.assertEqual(len(matris), 25)
+        for x, y in ((0, 0), (18, 0), (0, 18)):
+            for dy in range(7):
+                for dx in range(7):
+                    kenar = max(abs(dx - 3), abs(dy - 3))
+                    self.assertEqual(matris[y + dy][x + dx],
+                                     kenar not in (2,), (x, y, dx, dy))
+
+    def test_bicim_bilgisi_dogru(self):
+        # M düzeyi + maske 0'ın bilinen biçim bitleri
+        self.assertEqual(qr_kod._bicim_bitleri(0), 0x5412)
+
+    def test_reed_solomon_kokleri(self):
+        surum = qr_kod._surum_sec(self.METIN)
+        kodlar = qr_kod._veri_kodlari(self.METIN, surum)
+        for veri, ec in qr_kod._bloklar(kodlar, surum):
+            kok = 1  # α^0, α^1, ... (üretici polinomun kökleri)
+            for i in range(len(ec)):
+                toplam = 0
+                for bayt in veri + ec:
+                    toplam = qr_kod.gf_carp(toplam, kok) ^ bayt
+                self.assertEqual(toplam, 0, f"blok kökü {i}")
+                kok = qr_kod.gf_carp(kok, 0x02)
+
+    def test_uzun_metin_reddedilir(self):
+        with self.assertRaises(ValueError):
+            qr_kod.qr_matrisi("a" * 200)
+
+    def test_html_uretir(self):
+        html = qr_kod.qr_html(self.METIN)
+        self.assertIn("<table>", html)
+        self.assertIn(self.METIN, html)
+        self.assertIn("td.s", html)
+
+
+if __name__ == "__main__":
+    unittest.main()

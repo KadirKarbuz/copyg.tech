@@ -1,0 +1,9 @@
+{
+  "_aciklama": "TEK YÜZ fiyatları YÜZ (basılan sayfa yüzü) başına, ÇİFT YÜZ fiyatları YAPRAK (iki yüzü de basılmış kâğıt) başınadır. 'tek_yuz' ve 'cift_yuz' siyah-beyaz, 'tek_yuz_renkli' ve 'cift_yuz_renkli' renkli baskı içindir. Örnek: 22 sayfa çift yüz = 11 yaprak × cift_yuz. Ondalık için nokta kullanın (virgül değil). 'dosya_tamami_renkli' true ise 'Renkli' seçilen dosyanın TÜM yüzleri renkli fiyattan sayılır; false ise (varsayılan) yalnızca gerçekten renkli sayfalar renkli, kalanlar siyah-beyaz fiyattan sayılır.",
+  "tek_yuz": 5.0,
+  "cift_yuz": 7.5,
+  "tek_yuz_renkli": 30.0,
+  "cift_yuz_renkli": 50.0,
+  "dosya_tamami_renkli": false,
+  "a3_carpani": 2.0
+}

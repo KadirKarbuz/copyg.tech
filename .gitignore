@@ -1,0 +1,29 @@
+# --- Gizli bilgiler: ASLA depoya girmez ---
+ayarlar.json
+sunucu/ayarlar.json
+*.env
+.env*
+
+# --- Müşteri dosyaları ve sunucu verisi ---
+program_verisi/
+sunucu/veri/
+*.db
+*.log
+
+# --- Derleme çıktıları (yeniden üretilir) ---
+build/
+dist/
+fotokopi-sayac-tasinabilir/
+*.zip
+*.exe
+
+# --- Gömülü eski sunucu kodu içeren notlar ---
+VPS_PROMPT.txt
+VPS_GUNCELLEME_*.txt
+
+# --- Geçici / üretilen dosyalar ---
+__pycache__/
+*.pyc
+sayac_sonuc.csv
+qr_kod.html
+SumatraPDF*.exe
