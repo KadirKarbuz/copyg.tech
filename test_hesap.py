@@ -299,6 +299,57 @@ class KagitKarariTestleri(unittest.TestCase):
             sayac.kagit_karari(Path("ornek.docx"), "Word")[:2], (None, False))
 
 
+class KuyrukTestleri(unittest.TestCase):
+    """C4: arka plandan gelen tek bir bozuk mesaj pencereyi dondurmamalı."""
+
+    def _sahte_pencere(self, after_hatasi=None):
+        import queue
+        import tkinter as tk
+        import types
+        sahte = types.SimpleNamespace(islenen=[], zamanlanan=[], durumlar=[])
+        sahte.sonuc_kuyrugu = queue.Queue()
+
+        def after(ms, _geri_cagir):
+            if after_hatasi:
+                raise tk.TclError("pencere kapandı")
+            sahte.zamanlanan.append(ms)
+
+        sahte.kok = types.SimpleNamespace(after=after)
+        sahte.durum_degiskeni = types.SimpleNamespace(set=sahte.durumlar.append)
+
+        def isle(tur, veri):
+            if tur == "bozuk":
+                raise ValueError("bozuk mesaj")
+            sahte.islenen.append((tur, veri))
+
+        sahte._mesaji_isle = isle
+        sahte._kuyruk_isle = lambda: None
+        sahte._kuyruk_hatasi = types.MethodType(
+            sg.Uygulama._kuyruk_hatasi, sahte)
+        return sahte
+
+    def test_bozuk_mesaj_sonrakileri_durdurmaz(self):
+        sahte = self._sahte_pencere()
+        sahte.sonuc_kuyrugu.put(("bozuk", None))
+        sahte.sonuc_kuyrugu.put(("durum", "merhaba"))
+        sg.Uygulama._kuyruk_isle(sahte)
+        self.assertEqual(sahte.islenen, [("durum", "merhaba")])
+        self.assertTrue(any("bozuk mesaj" in d for d in sahte.durumlar),
+                        sahte.durumlar)
+
+    def test_hata_olsa_da_dongu_yeniden_kurulur(self):
+        sahte = self._sahte_pencere()
+        sahte.sonuc_kuyrugu.put(("bozuk", None))
+        sg.Uygulama._kuyruk_isle(sahte)
+        self.assertEqual(sahte.zamanlanan, [100])
+
+    def test_pencere_kapandiysa_yeniden_kurma_hatasi_yutulur(self):
+        sahte = self._sahte_pencere(after_hatasi=True)
+        sahte.sonuc_kuyrugu.put(("durum", "son"))
+        sg.Uygulama._kuyruk_isle(sahte)  # hata fırlatmamalı
+        self.assertEqual(sahte.islenen, [("durum", "son")])
+
+
 class EtiketTestleri(unittest.TestCase):
     """satir_etiketleri: 'basildi' rengi Uygula/Yenile sonrası korunur."""
 

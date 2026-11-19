@@ -962,34 +962,56 @@ class Uygulama:
             word.kapat()  # Word açıksa arkada açık kalmasın
 
     def _kuyruk_isle(self):
-        """Sayıcıdan gelen sonuçları pencereye işler."""
+        """Arka plan işlerinden gelen sonuçları pencereye işler.
+
+        Bir mesajın işlenmesi hata verse de sıradaki mesajlar işlenir ve
+        döngü yeniden kurulur; yoksa tek bir hatadan sonra pencere bir daha
+        güncellenmez (sayım sonuçları, siteden gelen işler görünmez).
+        """
         try:
             while True:
-                tur, veri = self.sonuc_kuyrugu.get_nowait()
-                if tur == "durum":
-                    self.durum_degiskeni.set(veri)
-                elif tur == "satir":
-                    self._sayim_sonucu(veri)
-                elif tur == "yazdirma":
-                    self.yazdirma_durumu.set(veri)
-                elif tur == "yazdirma_bitti":
-                    self._yazdirma_bitti(*veri)
-                elif tur == "yazicilar":
-                    self._yazicilari_isle(veri)
-                elif tur == "sunucu_is":
-                    self._sunucudan_is_ekle(veri)
-                elif tur == "sunucu_alinamadi":
-                    self._sunucudan_alinamadi(veri)
-                elif tur == "sunucu_durum":
-                    self.sunucu_durum_degiskeni.set(veri)
-                elif tur == "dukkan_adi":
-                    self.dukkan_adi = veri or None
-                    if self._sunucu_durumu == "cevrimici":
-                        self.sunucu_durum_degiskeni.set(
-                            self._sunucu_durum_metni())
-        except queue.Empty:
-            pass  # kuyruk boş, sonra yine bakarız
-        self.kok.after(100, self._kuyruk_isle)
+                try:
+                    tur, veri = self.sonuc_kuyrugu.get_nowait()
+                except queue.Empty:
+                    break  # kuyruk boş, sonra yine bakarız
+                try:
+                    self._mesaji_isle(tur, veri)
+                except Exception as hata:  # tek mesaj pencereyi durdurmasın
+                    self._kuyruk_hatasi(tur, hata)
+        finally:
+            try:
+                self.kok.after(100, self._kuyruk_isle)
+            except tk.TclError:
+                pass  # pencere kapandı
+
+    def _mesaji_isle(self, tur, veri):
+        """Kuyruktan gelen tek bir mesajı pencereye uygular."""
+        if tur == "durum":
+            self.durum_degiskeni.set(veri)
+        elif tur == "satir":
+            self._sayim_sonucu(veri)
+        elif tur == "yazdirma":
+            self.yazdirma_durumu.set(veri)
+        elif tur == "yazdirma_bitti":
+            self._yazdirma_bitti(*veri)
+        elif tur == "yazicilar":
+            self._yazicilari_isle(veri)
+        elif tur == "sunucu_is":
+            self._sunucudan_is_ekle(veri)
+        elif tur == "sunucu_alinamadi":
+            self._sunucudan_alinamadi(veri)
+        elif tur == "sunucu_durum":
+            self.sunucu_durum_degiskeni.set(veri)
+        elif tur == "dukkan_adi":
+            self.dukkan_adi = veri or None
+            if self._sunucu_durumu == "cevrimici":
+                self.sunucu_durum_degiskeni.set(
+                    self._sunucu_durum_metni())
+
+    def _kuyruk_hatasi(self, tur, hata):
+        """İşlenemeyen mesajı durum satırında söyler (sessiz kalmaz)."""
+        self.durum_degiskeni.set(
+            f"Beklenmeyen sorun ({tur}): {type(hata).__name__}: {hata}")
 
     def _sayim_sonucu(self, satir):
         """Sayımı biten bir satırı tabloda ve toplamlarda günceller."""
