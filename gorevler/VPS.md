@@ -1,6 +1,8 @@
 # VPS ajanı — görev listesi ve kurallar
 
-Bu dosya copyg.tech sunucusundaki ajanın iş listesidir. Kullanıcı sana
+Bu dosya copyg.tech sunucusundaki ajanın (DeepSeek) iş listesidir.
+`gorevler/DEEPSEEK.md` listesiyle **aynı anda çalıştırılmaz**; bu liste
+bitip raporu verilmeden öbürüne başlanmaz. Kullanıcı sana
 "`gorevler/VPS.md` dosyasını oku ve oradaki kartları sırayla yap" dediğinde
 başla. Kartları aşağıdaki **sırayla** yap, sonunda **tek bir rapor** yaz.
 

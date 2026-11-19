@@ -248,14 +248,14 @@ ya da onaysız dükkanın anahtarı 401 alır. Başka dükkanın işi her uçta 
 
 | Uç | Açıklama |
 |---|---|
-| `GET /api/isler[?durum=bekliyor]` | Yalnız o dükkanın işleri |
-| `GET /api/is/<id>/dosya` | Dosya; ad `X-Dosya-Adi` başlığında yüzde-kodlu. Eski yol `GET /api/dosya/<id>` de çalışır |
-| `DELETE /api/is/<id>` | İşi ve dosyasını siler |
+| `GET /api/isler[?durum=bekliyor]` | Yalnız o dükkanın işleri; yanıtta `is_alici` (bu cihaz iş alan mı) ve `alici_cihaz`. İş almayan cihaza liste boş gelir |
+| `GET /api/is/<id>/dosya` | Dosya; ad `X-Dosya-Adi` başlığında yüzde-kodlu. Eski yol `GET /api/dosya/<id>` de çalışır. İş almayan cihaza 409 |
+| `DELETE /api/is/<id>` | İşi ve dosyasını siler (dükkânın her cihazından serbest) |
 | `POST /api/is/<id>/durum` | `{"durum": "bekliyor"\|"basildi"\|"iptal"}`. Eski yol `POST /api/durum/<id>` de çalışır |
-| `GET /api/dukkan` | `{ad, kod, sayfa, acik, duyuru, hizmetler, fiyatlar, fiyat_zamani}` |
-| `PUT /api/dukkan/fiyatlar` | fiyatlar.json içeriği; `tek_yuz`, `tek_yuz_renkli` (YÜZ başına), `cift_yuz`, `cift_yuz_renkli` (YAPRAK başına) 0 veya üstü sayı, `dosya_tamami_renkli` true/false; eksik/negatif/metin → 400. Fazla alanlar yok sayılır |
+| `GET /api/dukkan` | `{ad, kod, sayfa, acik, duyuru, hizmetler, fiyatlar, fiyat_zamani, is_alici, alici_cihaz}`. `sayfa` dükkânın müşteri sayfasıdır (`/d/<kod>`); programın QR'ı bunu kullanır |
+| `PUT /api/dukkan/fiyatlar` | fiyatlar.json içeriği; `tek_yuz`, `tek_yuz_renkli` (YÜZ başına), `cift_yuz`, `cift_yuz_renkli` (YAPRAK başına) 0 veya üstü sayı, `dosya_tamami_renkli` true/false; eksik/negatif/metin → 400. Fazla alanlar yok sayılır. Yalnız iş alan cihazdan; öteki cihaza 409 |
 | `PUT /api/dukkan/hizmetler` | Kısmi: `{"acik": bool, "duyuru": "≤200", "hizmetler": {"renkli": false, ...}}`; panel ile aynı veri |
-| `POST /api/program/giris` | `{"eposta", "sifre", "cihaz"}` (anahtarsız). Onaylı dükkan → 200 `{"anahtar", "dukkan"}`; her girişte bu cihaza özel YENİ anahtar. Onaysız → 403 `{"durum": "bekliyor"\|"reddedildi"\|"askida"}`. Yanlış → 401. Giriş sınırı (15 dk'da 10 hata) burada da geçerli |
+| `POST /api/program/giris` | `{"eposta", "sifre", "cihaz"}` (anahtarsız). Onaylı dükkan → 200 `{"anahtar", "dukkan"}` (`dukkan` içinde `is_alici`, `alici_cihaz`); her girişte bu cihaza özel YENİ anahtar. Onaysız → 403 `{"durum": "bekliyor"\|"reddedildi"\|"askida"}`. Yanlış → 401. Giriş sınırı (15 dk'da 10 hata) burada da geçerli |
 | `POST /api/program/cikis` | `X-Anahtar` ile; o anahtarı siler. Sonra 401 |
 | `GET /api/program/surum` | İndirme sayfası için `{hazir, surum, dosya, sha256, boyut, tarih}` |
 
@@ -263,6 +263,14 @@ Anahtarlı uçlarda: bilinmeyen anahtar 401; bilinen anahtar ama dükkan
 askıda/reddedildi → 403 `{"durum": ...}` (hemen, önbellek yok). Panelde
 "Bağlı cihazlar" listesi (cihaz adı, bağlanma, son kullanım) ve tek tek
 "Bağlantıyı kes" var; panelden elle cihaz anahtarı da üretilebilir.
+
+**İş alan bilgisayar (2026-11-19, C3).** Bir dükkânda siteden gelen işi
+tek cihaz alır (`program_anahtar.is_alir`). Dükkânda iş alan yoksa (ilk
+bağlanan ya da iş alanın bağlantısı kesilmiş) ilk soran cihaz iş alan olur.
+Panelde "İşleri bu bilgisayar alsın" ile değiştirilir
+(`POST /api/panel/cihaz/<id>/alici`, oturum + CSRF). Fiyatların kaynağı da
+iş alan cihazdır; öteki cihazlar fiyatı siteden alır. Eski veritabanına
+`is_alir` sütunu açılışta kendiliğinden eklenir.
 
 `GET /api/isler` her işte: `id, sira, tarih, olusturma, ad, dosya, boyut,
 kopya, baski (tek|cift), renk_modu (sb|renkli), kagit (A4|A3),

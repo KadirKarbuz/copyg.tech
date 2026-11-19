@@ -46,11 +46,20 @@ Yalnızca okuma yapan oturum satır eklemez.
 
 Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
 
-- **Düzeltme planı başladı (2026-11-19).** 19 Kasım incelemesinin bulguları
-  35 göreve bağlandı; görev kartları ve kararlar `gorevler/` klasöründe
-  (`BENIOKU.md`). Faz 0 (C0: kurallar + kartlar) bu dalda; sıradaki iş
-  Faz 1 (C2, C4, C1, C5, C3 ve VPS'te V1). Yeni özellik 1.0'a kadar yok.
-  Kod bu oturumda değişmedi.
+- **Düzeltme planı (2026-11-19).** 19 Kasım incelemesinin bulguları 35
+  göreve bağlandı; kartlar ve kararlar `gorevler/` (`BENIOKU.md`). Faz 0
+  (C0) `main`'de. **Faz 1'in kod işleri bitti, PR bekliyor:** C2 (her
+  baskıda kopya sayısı, `1x` dahil), C4 (pencere tek hatada donmaz), C1 (QR
+  dükkânın `/d/<kod>` sayfasına), C5 (basılmamış site işi silinince 7 gün
+  `program_verisi/silinenler`), C3 (siteden gelen işi tek bilgisayar alır;
+  fiyat kaynağı o bilgisayar). VPS ajanı (DeepSeek) `gorevler/VPS.md`
+  listesini yürütüyor. Sıradaki: Faz 1 birleşince canlıya kurulum, sonra
+  DeepSeek listesi ve Faz 2. Testler: 285, hepsi geçiyor; program sanal
+  ekranda açıldı, QR/silme/iş almayan bilgisayar akışı denendi.
+- **Canlıya kurulum gerekiyor (Faz 1 birleşince):** `sunucu.py`, `site/panel.js`,
+  `site/panel.html`, `site/diller.js` değişti (iş alan bilgisayar). Veritabanı
+  sütunu açılışta kendiliğinden eklenir. Yeni program sürümü olmadan da
+  site eskisi gibi çalışır.
 - **Site sürüm 4 yayında; kaynağı artık bu depodaki `sunucu/`.** copyg.tech
   `copyg-v4.service` ile `/opt/copyg/v4/sunucu` altından çalışıyor (Caddy →
   127.0.0.1:8766). 2026-11-19'da depodaki `sunucu/` canlı sürüm 4 koduyla
@@ -251,8 +260,9 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
      `BASILAMAZ` işaretlenir.
    - `pdf_yazdir`: SumatraPDF çağrılır:
      `-print-to <yazıcı> -print-settings "<simplex|duplexlong|duplexshort>,fit,<color|monochrome>,paper=<A4|A3>,<N>x[,collate]" -silent`
-     `fit` sayfayı oranı bozulmadan kâğıda sığdırır; birden çok kopyada
-     `collate` eklenir. PDF çoğunlukla yataysa (enine, `/Rotate` dahil)
+     `fit` sayfayı oranı bozulmadan kâğıda sığdırır. Kopya sayısı her zaman
+     gider (`1x` dahil): yoksa SumatraPDF PDF'in kendi kopya tercihini ya da
+     sürücünün varsayılanını kullanır. Birden çok kopyada `collate` eklenir. PDF çoğunlukla yataysa (enine, `/Rotate` dahil)
      çift yüzde `duplexshort` gönderilir ki arka yüz ters çıkmasın
      (`sayfa_yonu`; ölçü okunamazsa uzun kenar varsayılır).
    - **SumatraPDF yoksa baskı yapılmaz** ("printto" yedeği kaldırıldı);
@@ -497,6 +507,11 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-19 — Claude — **C3: siteden gelen işi tek bilgisayar alır.** Sunucu: `program_anahtar.is_alir` (eski veritabanına sütun eklenir), ilk soran cihaz iş alan, iş almayana boş liste + `is_alici`/`alici_cihaz`, dosya indirme ve fiyat PUT'u yalnız iş alandan (409), silme serbest, panelde "İşleri bu bilgisayar alsın" (5 dil). Program: rolü okur, durum satırında söyler; fiyat kaynağı iş alan bilgisayar (öteki siteden alır, Ayarlar'da fiyat salt okunur). Testler: sunucu 8, program 7 (iki bilgisayarın eşzamanlı yoklaması dahil) (`sunucu/sunucu.py`, `sunucu/site/panel.*`, `sunucu/site/diller.js`, `sayac_gui.py`, `sunucu_istemci.py`, `sunucu_senkron.py`, `ayar_yonetimi.py`, `ayarlar_penceresi.py`, testler).
+- 2026-11-19 — Claude — **C5: basılmamış site işi silinince dosya kaybolmaz.** Ayrı uyarı (`silme_uyarisi`); dosya `program_verisi/silinenler/` (7 gün, açılışta temizlik), kayıt `silindi`; "Silinenler" düğmesi; Listeyi Temizle kasa özetini de sıfırlar (`sayac_gui.py`, `yerel_kayit.py`, `test_baglanti.py`, `test_hesap.py`).
+- 2026-11-19 — Claude — **C1: QR dükkânın kendi sayfasına.** `sunucu_istemci.dukkan_sayfasi` (aynı alan adı, https), girişte ve `GET /api/dukkan`'dan alınır; yoksa düğme nedenini söyler (`qr_engeli`); açılışta sunucuya ulaşılamadıysa bağlantı gelince yeniden alınır (`sayac_gui.py`, `sunucu_istemci.py`, `test_dukkan.py`, `test_hesap.py`).
+- 2026-11-19 — Claude — **C4: pencere tek hatada donmaz.** `_kuyruk_isle` her mesajı ayrı yakalar (`_mesaji_isle`, `_kuyruk_hatasi`), yeniden zamanlama `finally`'de (`sayac_gui.py`, `test_hesap.py`).
+- 2026-11-19 — Claude — **C2: kopya sayısı her baskıda.** `yazdir.sumatra_ayarlari` her zaman `<N>x` (1 dahil, geçersiz kopya 1) (`yazdir.py`, `test_yazdir.py`).
 - 2026-11-19 — Claude (ana ajan) — **C0: düzeltme planı depoya yazıldı.** Yeni `gorevler/` klasörü: `BENIOKU.md` (plan özeti, 19 Kasım kararları, 35 görev), `DEEPSEEK.md` + `D0.md`–`D13.md` (DeepSeek kartları), `VPS.md` + `V1.md`–`V6.md` (VPS ajanı kartları). Kurallar güncellendi: dal/PR akışı, ajanların listeyi sırayla bitirip tek rapor vermesi, önce test (`CLAUDE.md`, `PROJE_HARITASI.md`); `PLAN.md`'ye 1.0 öncesi düzeltme planı bölümü. Kod değişmedi; testler: 249, hepsi geçiyor.
 - 2026-11-19 — Claude (VPS) — **Depodaki `sunucu/` canlı sürüm 4 koduyla değiştirildi.** `sunucu/sunucu.py`, `qrkod.py`, `test_sunucu.py`, `test_dukkan.py`, `site/` (yeni sayfalar + `vendor/pdfjs/` pdf.js 6.5.438), `ayarlar.ornek.json` (gizli değer yok), `sunucu/.gitignore` (ayarlar.json, veri/, *.db, program paketi, yedekler, loglar dışarıda), `sunucu/program/BENIOKU.md`; eski `sunucu/gonderim/` paketleri kaldırıldı (git geçmişinde duruyor). `VPS_KURULUM.md` güncel belgeyle değiştirildi (API sözleşmesi dahil). Sunucu testleri 102, geçiyor. Kurala depo akışı eklendi (`PROJE_HARITASI.md`, `CLAUDE.md`).
 - 2026-11-19 — Claude — `.gitignore` eklendi (GitHub deposu hazırlığı): `ayarlar.json`, `sunucu/ayarlar.json`, `program_verisi/`, `sunucu/veri/`, derleme çıktıları (`build/`, `dist/`, taşınabilir klasör, `.zip`, `.exe`) ve gömülü eski sunucu kodu içeren `VPS_PROMPT.txt` / `VPS_GUNCELLEME_*.txt` depoya girmez. Kod değişmedi.
