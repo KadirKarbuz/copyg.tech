@@ -29,7 +29,7 @@ Planın okunaklı hâli ve durum takibi kullanıcının Claude dokümanındadır
 | S2 | Sayfanın %0,5'inden azı renkliyse siyah-beyaz sayılır; renk eşiği ayarı kalkar |
 | S3 | Varsayılan dükkân ve eski anahtar kapanır; ana sayfa tanıtım; deneme hesapları silinir (yönetici kalır) |
 | S4 | Yedek: Hostinger otomatik yedeği (kullanıcı açar) + sunucuda 7 günlük gece yedeği |
-| S5 | Sunucu taşınmaz; Minecraft durdurulur |
+| S5 | Sunucu taşınmaz; **Minecraft olduğu gibi kalır, dokunulmaz**; copyg kalan bellekle çalışır |
 | S6 | DeepSeek VPS'te Claude Code ile çalışır |
 
 Kapanan sorular: karışık renkte yalnız renkli sayfalar renkli fiyattan;
@@ -54,13 +54,13 @@ Ertelenen: IP başına saatlik sınır, tepsi seçimi.
 | 2 | C9 | Yönetici girişine iki adımlı doğrulama | Claude |
 | 2 | D1–D4 | ZIP sayımı ve eski yükleme yolu; seçili toplam; kayıt budama; not kaybı | DeepSeek |
 | 3 | D5–D13 | Küçük düzeltmeler ve belgeler | DeepSeek |
-| 4 | V2–V6 | Eski yedekler, gece yedeği, bakım, izleme, Minecraft | VPS ajanı |
+| 4 | V2–V6 | Eski yedekler, gece yedeği, bakım, izleme, bellek ölçümü | VPS ajanı |
 | 5 | P1–P5 | SumatraPDF, Windows testleri ve EXE, paket 0.9, uçtan uca prova, dükkân denemesi | Claude, VPS ajanı, kullanıcı |
 
-**VPS ajanı da DeepSeek'tir** (VPS'te Claude Code ile). İki listesi
-(`VPS.md`, `DEEPSEEK.md`) **aynı anda çalıştırılmaz**: `VPS.md`'nin son
-adımı sunucuyu yeniden başlatır. Sıra: önce `VPS.md`, raporu Claude
-inceler; Faz 1 `main`'e birleşip canlıya kurulunca `DEEPSEEK.md`.
+**Ajanlar:** VPS ajanı da DeepSeek'tir. `VPS.md` sunucuda (VPS'teki Claude
+Code ile), `DEEPSEEK.md` kullanıcının kendi Windows bilgisayarında (depo
+GitHub'dan klonlanır) yürütülür; ikisi ayrı makinede olduğu için aynı anda
+çalışabilir. `DEEPSEEK.md`, Faz 1 `main`'e birleşince başlar.
 
 **1.0 kapısı:** bütün görevler bitti; 10 satırlık baskı tablosu iki
 Konica'da doğru; dükkân bir tam gün kayıp ya da yanlış baskı olmadan çalıştı.

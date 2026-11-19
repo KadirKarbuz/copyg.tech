@@ -12,15 +12,19 @@ başla. Kartları aşağıdaki **sırayla** yap, sonunda **tek bir rapor** yaz.
 
 | Sıra | Kart | Konu |
 |---|---|---|
-| 1 | `V6.md` | Minecraft'ı durdur (bellek boşalsın) |
+| 1 | `V6.md` | Bellek ölçümü (yalnız okuma; Minecraft'a dokunulmaz) |
 | 2 | `V1.md` | Eski anahtar ve varsayılan dükkân kapanır; deneme hesapları silinir |
 | 3 | `V2.md` | Müşteri dosyası içeren eski yedekler silinir |
 | 4 | `V3.md` | Her gece veritabanı yedeği |
 | 5 | `V5.md` | Dışarıdan sağlık kontrolü için doğrulama |
-| 6 | `V4.md` | Saat dilimi, takas alanı, Traefik, yeniden başlatma (**en son**) |
+| 6 | `V4.md` | Saat dilimi, takas alanı, Traefik (yeniden başlatma yok) |
 
 ## Kesin kurallar
 
+- **Minecraft'a dokunma:** `minecraft` servisi, `/root/mc`,
+  `/root/lavlog-mod`, 25565 portu ve güvenlik duvarı kuralları olduğu gibi
+  kalır (kullanıcı kararı). Sunucuyu yeniden başlatma; bu da Minecraft'ı
+  keser (V4).
 - **Gizli değer yazma:** `ayarlar.json` içindeki anahtarı, şifre özetlerini,
   e-posta adreslerini rapora, ekrana ya da commit'e yazma. Dükkânları
   rapora yalnız `id` ve `ad` ile yaz.
@@ -38,10 +42,6 @@ başla. Kartları aşağıdaki **sırayla** yap, sonunda **tek bir rapor** yaz.
   Yalnız `VPS_KURULUM.md` ("Kayıt" bölümüne tarihli satırlar),
   `PROJE_HARITASI.md` (günlüğe bir satır) ve `gorevler/RAPOR_VPS.md`
   değişir. Commit + `git push -u origin vps/bakim`.
-- **DeepSeek ile çakışma:** DeepSeek de bu sunucuda çalışıyor olabilir.
-  Yeniden başlatma (V4) yalnız başka Claude Code oturumu çalışmıyorsa yapılır
-  (`pgrep -fa claude` çıktısında senden başka süreç yoksa). Varsa
-  yeniden başlatmayı yapma, raporda "ertelendi" yaz.
 - **Takılırsan** kendi kararını verme: o kartı yarım bırakma (yaptığını geri
   al ya da tutarlı bir noktada bırak), rapora yaz, sıradakine geç.
 
@@ -63,8 +63,6 @@ commit + push et. Biçim:
     | Kart | Sonuç | Ne yapıldı (kısa) | Doğrulama çıktısı |
     |---|---|---|---|
     ## Silinenler (V1, V2): her biri ayrı satır
-    ## Bellek: V6 öncesi ve sonrası `free -m`
-    ## Yeniden başlatma sonrası kontrol komutları (V4)
+    ## Bellek (V6): `free -m`, `swapon --show`, copyg bellek kullanımı
+    ## Yeniden başlatma için hazırlık notu (V4)
     ## Takıldığım yerler
-
-V4'te yeniden başlatma en son adımdır; raporu ondan **önce** push et.

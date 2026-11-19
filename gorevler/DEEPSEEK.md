@@ -1,6 +1,8 @@
 # DeepSeek — görev listesi ve kurallar
 
-Bu dosya DeepSeek'in (VPS'te Claude Code ile çalışan ajan) iş listesidir.
+Bu dosya DeepSeek'in iş listesidir. Liste **kullanıcının kendi Windows
+bilgisayarında** (Claude Code ile, depo GitHub'dan klonlanmış) yürütülür;
+sunucuya (VPS) dokunulmaz.
 Kullanıcı sana "`gorevler/DEEPSEEK.md` dosyasını oku ve oradaki kartları
 sırayla yap" dediğinde başla. Kartları **D0'dan D13'e sırayla** yap, araya
 başka iş katma, sonunda **tek bir rapor** yaz.
@@ -12,7 +14,7 @@ Planın tamamı ve gerekçeleri: `gorevler/BENIOKU.md`. Proje özeti:
 
 | Sıra | Kart | Konu |
 |---|---|---|
-| 1 | `D0.md` | VPS'te test ortamı ve çalışma ağacı (önce bu) |
+| 1 | `D0.md` | Bilgisayarda hazırlık: depo, dal, test paketleri (önce bu) |
 | 2 | `D1.md` | ZIP içindekiler ayrı sayılsın; eski yükleme yolu kapansın |
 | 3 | `D2.md` | Seçili işlerin toplamı; basılamaz satır toplama girmesin |
 | 4 | `D3.md` | Eski yerel iş kayıtlarının budanması |
@@ -29,12 +31,12 @@ Planın tamamı ve gerekçeleri: `gorevler/BENIOKU.md`. Proje özeti:
 
 ## Çalışma yeri (çok önemli)
 
-- `/root/copyg-repo` **canlı kurulumun kaynağıdır.** O klasörde dal
-  değiştirme, commit atma, dosya düzenleme. Yalnız `git pull` serbest.
-- Sen `/root/copyg-deepseek` çalışma ağacında, `deepseek/duzeltmeler`
-  dalında çalışırsın (D0 kurar).
-- `/opt/copyg`, `systemctl`, Caddy, ufw, canlı `ayarlar.json`: **dokunma.**
-  Canlıya kurulum senin işin değil.
+- Kullanıcının bilgisayarındaki depo klasöründe, `deepseek/duzeltmeler`
+  dalında çalışırsın (D0 kurar). `main` dalına commit atma, push etme.
+- Sunucuya (VPS), canlı siteye ve kullanıcının öteki klasörlerine
+  **dokunma.** SSH bağlantısı kurma. Canlıya kurulum senin işin değil.
+- Depo klasöründeki `ayarlar.json`, `program_verisi/` ve `sunucu/veri/`
+  gerçek dükkân verisi içerebilir: açma, değiştirme, silme, commit etme.
 
 ## Her kart için
 
@@ -50,9 +52,12 @@ Planın tamamı ve gerekçeleri: `gorevler/BENIOKU.md`. Proje özeti:
    göstermeli. Fazlası varsa geri al.
 7. Commit mesajı: `D<n>: <kartın başlığı>`. Sonra `git push`.
 
-Test komutu (her kartta, `/root/copyg-deepseek` içinde):
+Test komutu (her kartta, depo klasöründe):
 
-    COPYG_NODE=/root/copyg-v4/araclar/node.sh /root/copyg-venv/bin/python -m unittest test_hesap test_yazdir test_baglanti test_ayarlar test_dukkan sunucu.test_sunucu sunucu.test_dukkan
+    python -m unittest test_hesap test_yazdir test_baglanti test_ayarlar test_dukkan sunucu.test_sunucu sunucu.test_dukkan
+
+Node.js kuruluysa JS testleri onu kendiliğinden bulur; değilse atlanır
+(raporda belirt).
 
 ## Kesin kurallar
 
@@ -62,7 +67,7 @@ Test komutu (her kartta, `/root/copyg-deepseek` içinde):
 - **Para ve baskı hesabına dokunma:** `sayac.hesapla`, `sayac.baski_satirlari`,
   `yazdir.sumatra_ayarlari`, `yazdir.pdf_yazdir`, `sunucu.fiyat_hesapla`,
   `sunucu/site/fiyat.js`. Hiçbir kart bunları istemez.
-- **Yeni paket ekleme yok** (D0'daki test ortamı hariç).
+- **Yeni paket ekleme yok** (D0'daki test paketleri hariç).
 - **Gizli değer yok:** `ayarlar.json`, anahtar, şifre içeriğini ekrana,
   rapora, commit'e yazma.
 - **Kod düzeni:** mevcut tarzı koru (Türkçe adlar, Türkçe docstring,
