@@ -78,8 +78,11 @@
           el("small", { text: t("cihaz_bilgi", {
             o: (c.olusturma || "").replace("T", " "),
             s: c.son_kullanim ? c.son_kullanim.replace("T", " ") : t("hic"),
-          }) })),
-        el("button", { type: "button", class: "dugme kucuk tehlike", onclick: () => cihazKes(c) }, t("baglantiyi_kes"))));
+          }) }),
+          c.is_alir ? el("span", { class: "cip onayli", text: t("is_alan") }) : null),
+        el("div", { class: "dugme-sira" },
+          c.is_alir ? null : el("button", { type: "button", class: "dugme kucuk ikincil", onclick: () => aliciYap(c) }, t("is_alan_yap")),
+          el("button", { type: "button", class: "dugme kucuk tehlike", onclick: () => cihazKes(c) }, t("baglantiyi_kes")))));
     });
   }
 
@@ -89,6 +92,14 @@
     if (kod !== 200 || !veri.basarili) { alert(veri.hata || t("hata")); return; }
     bilgi.cihazlar = bilgi.cihazlar.filter((x) => x.id !== c.id);
     bilgi.dukkan.anahtar_var = bilgi.cihazlar.length > 0;
+    ciz();
+  }
+
+  // Siteden gelen işleri tek bilgisayar alır; panelden seçilir.
+  async function aliciYap(c) {
+    const { kod, veri } = await api(`/api/panel/cihaz/${c.id}/alici`, { yontem: "POST", govde: {} });
+    if (kod !== 200 || !veri.basarili) { alert(veri.hata || t("hata")); return; }
+    bilgi.cihazlar.forEach((x) => { x.is_alir = x.id === c.id ? 1 : 0; });
     ciz();
   }
 

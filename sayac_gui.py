@@ -273,6 +273,10 @@ class Uygulama:
         self.dukkan_sayfasi = None
         self._dukkan_bilgisi_tamam = False
         self._dukkan_kilidi = threading.Lock()
+        # Bu bilgisayar dükkânın "iş alan" bilgisayarı mı (sunucu söyler;
+        # bilinmiyorsa None). Siteden gelen işi ve fiyatları yalnız o yönetir.
+        self.is_alici = None
+        self.alici_cihaz = None
 
         self._arayuz_kur()
         self._gorunumu_uygula()
@@ -558,9 +562,14 @@ class Uygulama:
             self.sunucu_durum_degiskeni.set(
                 "Siteye gönderilemedi: sunucu bağlantısı yok.")
             return
-        fiyatlar = ayar_yonetimi.fiyat_gonderisi(self.fiyatlar)
+        # Fiyatların kaynağı iş alan bilgisayardır; öteki bilgisayar
+        # fiyat göndermez (sunucu da reddeder).
+        fiyatlar = (None if self.is_alici is False
+                    else ayar_yonetimi.fiyat_gonderisi(self.fiyatlar))
         hizmetler = (ayar_yonetimi.hizmet_gonderisi(self.ayarlar)
                      if hizmetler_gonder else None)
+        if fiyatlar is None and hizmetler is None:
+            return
         threading.Thread(target=self._sunucu_bildirim_isi,
                          args=(self.istemci, fiyatlar, hizmetler),
                          daemon=True).start()
@@ -568,15 +577,20 @@ class Uygulama:
     def _sunucu_bildirim_isi(self, istemci, fiyatlar, hizmetler=None,
                              deneme=3):
         son_hata = None
+        gonderilen = []
+        if fiyatlar is not None:
+            gonderilen.append("Fiyatlar")
+        if hizmetler is not None:
+            gonderilen.append("hizmetler" if gonderilen else "Hizmetler")
         for deneme_no in range(1, deneme + 1):
             try:
-                istemci.fiyatlari_gonder(fiyatlar)
+                if fiyatlar is not None:
+                    istemci.fiyatlari_gonder(fiyatlar)
                 if hizmetler is not None:
                     istemci.hizmetleri_gonder(hizmetler)
-                mesaj = ("Fiyatlar ve hizmetler siteye gönderildi."
-                         if hizmetler is not None
-                         else "Fiyatlar siteye gönderildi.")
-                self.sonuc_kuyrugu.put(("sunucu_durum", mesaj))
+                self.sonuc_kuyrugu.put(
+                    ("sunucu_durum",
+                     " ve ".join(gonderilen) + " siteye gönderildi."))
                 return
             except sunucu_istemci.YetkiHatasi as e:
                 self.sonuc_kuyrugu.put(
@@ -584,9 +598,17 @@ class Uygulama:
                      "Siteye gönderilemedi: "
                      + self._yetki_hatasi_metni(e)))
                 return
-            except (sunucu_istemci.SunucuHatasi,
-                    sunucu_istemci.BaglantiHatasi) as e:
-                son_hata = getattr(e, "mesaj", None) or str(e)
+            except sunucu_istemci.SunucuHatasi as e:
+                if e.kod == 409:
+                    # Bu bilgisayar iş alan değil: tekrar denemenin anlamı yok
+                    self.sonuc_kuyrugu.put(
+                        ("sunucu_durum", f"Siteye gönderilmedi: {e.mesaj}"))
+                    return
+                son_hata = e.mesaj
+                if deneme_no < deneme:
+                    self._senkron_dur.wait(2 * deneme_no)
+            except sunucu_istemci.BaglantiHatasi as e:
+                son_hata = str(e)
                 if deneme_no < deneme:
                     self._senkron_dur.wait(2 * deneme_no)
         self.sonuc_kuyrugu.put(
@@ -687,9 +709,13 @@ class Uygulama:
 
     def _sunucu_durum_metni(self):
         """Bağlantı durumu yazısı; dükkan adı alındıysa onu da gösterir."""
-        if self.dukkan_adi:
-            return f"Sunucu bağlı — dükkan: {self.dukkan_adi}"
-        return "Sunucu bağlı."
+        metin = (f"Sunucu bağlı — dükkan: {self.dukkan_adi}"
+                 if self.dukkan_adi else "Sunucu bağlı.")
+        if self.is_alici is False:
+            metin += (f" Bu bilgisayar siteden iş almıyor; işleri "
+                      f"'{self.alici_cihaz or 'başka bir bilgisayar'}' "
+                      f"alıyor (dükkân panelinden değiştirilir).")
+        return metin
 
     def _sunucu_kur(self):
         """Sunucu adresi ve anahtarı varsa yoklama iş parçacığını başlatır."""
@@ -712,8 +738,6 @@ class Uygulama:
                          daemon=True).start()
         threading.Thread(target=self._dukkan_bilgisi_isi,
                          args=(self.istemci,), daemon=True).start()
-        threading.Thread(target=self._baslangic_bildirimi_isi,
-                         args=(self.istemci,), daemon=True).start()
 
     def _sunucu_yeniden_kur(self):
         """Adres/anahtar/yoklama değiştiğinde yoklamayı yeniden başlatır."""
@@ -724,6 +748,8 @@ class Uygulama:
         self.dukkan_adi = None
         self.dukkan_sayfasi = None
         self._dukkan_bilgisi_tamam = False
+        self.is_alici = None
+        self.alici_cihaz = None
         self._sunucu_durumu = None
         self._sunucu_kur()
 
@@ -742,6 +768,10 @@ class Uygulama:
         self.dukkan_adi = ad or None
         self.dukkan_sayfasi = (
             sunucu_istemci.dukkan_sayfasi(dukkan, adres) or None)
+        alici = (dukkan or {}).get("is_alici")
+        if isinstance(alici, bool):
+            self.is_alici = alici
+            self.alici_cihaz = (dukkan or {}).get("alici_cihaz") or None
         if ad:
             self.sunucu_durum_degiskeni.set(self._sunucu_durum_metni())
         self.durum_degiskeni.set("Dükkan girişi yapıldı.")
@@ -755,6 +785,8 @@ class Uygulama:
         self.dukkan_adi = None
         self.dukkan_sayfasi = None
         self._dukkan_bilgisi_tamam = False
+        self.is_alici = None
+        self.alici_cihaz = None
         self._sunucu_durumu = None
         self.ayarlar["sunucu_anahtari"] = ""
         self.sunucu_durum_degiskeni.set(
@@ -790,6 +822,22 @@ class Uygulama:
         self.sonuc_kuyrugu.put(
             ("dukkan_sayfasi",
              sunucu_istemci.dukkan_sayfasi(bilgi, istemci.adres)))
+        alici = bilgi.get("is_alici")
+        if isinstance(alici, bool):
+            self.sonuc_kuyrugu.put(
+                ("alici_durumu", (alici, bilgi.get("alici_cihaz") or None)))
+        self._site_hizmetlerini_al(bilgi)
+        # Fiyatların kaynağı iş alan bilgisayardır: o gönderir, öteki
+        # bilgisayarlar siteden alır (kasada her bilgisayar aynı tutarı
+        # görsün). Rolü bilinmeyen (eski sunucu) bugünkü gibi gönderir.
+        if alici is False:
+            self._siteden_fiyatlari_al(bilgi)
+        else:
+            self._sunucu_bildirim_isi(
+                istemci, ayar_yonetimi.fiyat_gonderisi(self.fiyatlar))
+
+    def _site_hizmetlerini_al(self, bilgi):
+        """Hizmet/açık/duyuru siteden okunup ayarlar.json'a yazılır."""
         degisiklik = ayar_yonetimi.site_hizmet_ayarlari(
             bilgi, self.ayarlar.get("hizmetler"))
         if not degisiklik:
@@ -803,16 +851,26 @@ class Uygulama:
             return
         self.ayarlar.update(degisiklik)
 
-    def _baslangic_bildirimi_isi(self, istemci):
-        """Açılışta yalnız fiyatları siteye bildirir (yeniden dener)."""
-        self._sunucu_bildirim_isi(
-            istemci, ayar_yonetimi.fiyat_gonderisi(self.fiyatlar))
+    def _siteden_fiyatlari_al(self, bilgi):
+        """İş almayan bilgisayar: fiyatları iş alan bilgisayardan (site) alır."""
+        yeni = ayar_yonetimi.site_fiyatlari(bilgi, self.fiyatlar)
+        if yeni is None:
+            return
+        try:
+            kayitli = self.ayar_deposu.fiyatlari_kaydet(yeni)
+        except (ayar_yonetimi.AyarHatasi, OSError) as e:
+            self.sonuc_kuyrugu.put(
+                ("sunucu_durum",
+                 f"Sitedeki fiyatlar bu bilgisayara yazılamadı: {e}"))
+            return
+        self.sonuc_kuyrugu.put(("fiyatlar_siteden", kayitli))
 
     def _sunucu_yoklama_isi(self, dur=None):
         """Arka plan: yeni işleri indirir, doğrular, sunucudan siler."""
         dur = dur or self._senkron_dur
         senkron = self.senkron
         saniye = max(1, int(self.ayarlar.get("sunucu_yoklama_saniye") or 3))
+        son_rol = None
         while not dur.is_set():
             try:
                 sonuc = senkron.yokla()
@@ -857,6 +915,17 @@ class Uygulama:
                     threading.Thread(target=self._dukkan_bilgisi_isi,
                                      args=(senkron.istemci,),
                                      daemon=True).start()
+            rol = (sonuc.get("alici"), sonuc.get("alici_cihaz"))
+            if rol[0] is not None and rol != son_rol:
+                self.sonuc_kuyrugu.put(("alici_durumu", rol))
+                if son_rol is not None and rol[0] != son_rol[0]:
+                    # Panelden iş alan bilgisayar değişti: fiyat kaynağı da
+                    # değişir (gönder ya da siteden al).
+                    self._dukkan_bilgisi_tamam = False
+                    threading.Thread(target=self._dukkan_bilgisi_isi,
+                                     args=(senkron.istemci,),
+                                     daemon=True).start()
+                son_rol = rol
             for kayit in sonuc["yeni"]:
                 self.sonuc_kuyrugu.put(("sunucu_is", kayit))
             for kayit in sonuc.get("alinamayan", []):
@@ -1081,6 +1150,15 @@ class Uygulama:
             self.sunucu_durum_degiskeni.set(veri)
         elif tur == "dukkan_sayfasi":
             self.dukkan_sayfasi = veri or None
+        elif tur == "alici_durumu":
+            self.is_alici, self.alici_cihaz = veri
+            if self._sunucu_durumu == "cevrimici":
+                self.sunucu_durum_degiskeni.set(self._sunucu_durum_metni())
+        elif tur == "fiyatlar_siteden":
+            self.fiyatlar = veri
+            self._fiyatlari_uygula()
+            self.durum_degiskeni.set(
+                "Fiyatlar iş alan bilgisayardan (site) alındı.")
         elif tur == "dukkan_adi":
             self.dukkan_adi = veri or None
             if self._sunucu_durumu == "cevrimici":
@@ -1372,9 +1450,8 @@ class Uygulama:
             self.durum_degiskeni.set(
                 "ayarlar.json varsayılanlarla oluşturuldu.")
 
-    def fiyatlari_yenile(self):
-        """fiyatlar.json yeniden okunur ve tüm fiyatlar yeniden hesaplanır."""
-        uyarilar = self._fiyatlari_oku()
+    def _fiyatlari_uygula(self):
+        """Bellekteki fiyatlarla bütün satırları yeniden hesaplar."""
         for satir in self.satirlar:
             satir["renk_uyarisi"] = sayac.renk_uyarisi(satir)
             sayac.hesapla(satir, self.fiyatlar)
@@ -1382,6 +1459,11 @@ class Uygulama:
             self.tablo.item(satir["iid"], values=satir_degerleri(satir),
                             tags=satir_etiketleri(satir))
         self._toplamlari_guncelle()
+
+    def fiyatlari_yenile(self):
+        """fiyatlar.json yeniden okunur ve tüm fiyatlar yeniden hesaplanır."""
+        uyarilar = self._fiyatlari_oku()
+        self._fiyatlari_uygula()
         if uyarilar:
             self._fiyat_uyarilarini_goster()
         else:

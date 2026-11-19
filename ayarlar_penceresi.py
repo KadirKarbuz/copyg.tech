@@ -80,6 +80,7 @@ class AyarlarPenceresi(tk.Toplevel):
                                     sticky="w", pady=(0, 10))
 
         self.fiyat_degiskenleri = {}
+        fiyat_girdileri = []
         alanlar = [
             ("tek_yuz", "Siyah-beyaz", "TL / yüz"),
             ("tek_yuz_renkli", "Renkli", "TL / yüz"),
@@ -93,8 +94,9 @@ class AyarlarPenceresi(tk.Toplevel):
                                        pady=4)
             degisken = tk.StringVar(value=sayac.sayi_metni(
                 self.fiyatlar[anahtar]))
-            ttk.Entry(cerceve, textvariable=degisken,
-                      width=14).grid(row=satir, column=1, sticky="w")
+            girdi = ttk.Entry(cerceve, textvariable=degisken, width=14)
+            girdi.grid(row=satir, column=1, sticky="w")
+            fiyat_girdileri.append(girdi)
             ttk.Label(cerceve, text=birim).grid(row=satir, column=2,
                                                 sticky="w", padx=8)
             degisken.trace_add("write", lambda *_: self._ornegi_guncelle())
@@ -105,8 +107,9 @@ class AyarlarPenceresi(tk.Toplevel):
                   anchor="w").grid(row=satir, column=0, sticky="w", pady=4)
         self.a3_degiskeni = tk.StringVar(value=sayac.sayi_metni(
             self.fiyatlar[sayac.A3_CARPANI_ANAHTARI]))
-        ttk.Entry(cerceve, textvariable=self.a3_degiskeni,
-                  width=14).grid(row=satir, column=1, sticky="w")
+        girdi = ttk.Entry(cerceve, textvariable=self.a3_degiskeni, width=14)
+        girdi.grid(row=satir, column=1, sticky="w")
+        fiyat_girdileri.append(girdi)
         ttk.Label(cerceve, text="× A4 tutarı").grid(row=satir, column=2,
                                                    sticky="w", padx=8)
         self.a3_degiskeni.trace_add("write", lambda *_: self._ornegi_guncelle())
@@ -114,13 +117,33 @@ class AyarlarPenceresi(tk.Toplevel):
 
         self.tamami_degiskeni = tk.BooleanVar(
             value=bool(self.fiyatlar[sayac.TAMAMI_RENKLI_ANAHTARI]))
-        ttk.Checkbutton(
+        kutu = ttk.Checkbutton(
             cerceve,
             text=("Renkli seçilen dosyanın TAMAMI renkli fiyattan sayılsın "
                   "(varsayılan: yalnız gerçekten renkli sayfalar)"),
-            variable=self.tamami_degiskeni).grid(
-                row=satir, column=0, columnspan=3, sticky="w", pady=(12, 6))
+            variable=self.tamami_degiskeni)
+        kutu.grid(row=satir, column=0, columnspan=3, sticky="w", pady=(12, 6))
+        fiyat_girdileri.append(kutu)
         satir += 1
+
+        # Fiyatların kaynağı dükkânın iş alan bilgisayarıdır; öteki
+        # bilgisayarlar fiyatları siteden alır, burada değiştiremez.
+        if getattr(self.uygulama, "is_alici", None) is False:
+            for girdi in fiyat_girdileri:
+                girdi.state(["disabled"])
+            alici = (getattr(self.uygulama, "alici_cihaz", None)
+                     or "başka bir bilgisayar")
+            ttk.Label(
+                cerceve,
+                text=(f"Bu bilgisayar siteden iş almıyor; fiyatlar iş alan "
+                      f"bilgisayardan ({alici}) gelir ve burada "
+                      f"değiştirilemez. Değiştirmek için o bilgisayarı "
+                      f"kullanın ya da dükkân panelinden bu bilgisayarı iş "
+                      f"alan yapın."),
+                foreground="#b00", wraplength=620).grid(
+                    row=satir, column=0, columnspan=3, sticky="w",
+                    pady=(0, 6))
+            satir += 1
 
         self.ornek_degiskeni = tk.StringVar(value="")
         ttk.Label(cerceve, textvariable=self.ornek_degiskeni,

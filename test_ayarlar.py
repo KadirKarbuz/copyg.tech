@@ -213,6 +213,35 @@ class SiteFiyatiTestleri(unittest.TestCase):
         self.assertIsNone(ayar_yonetimi.site_fiyati_coz("nan"))
 
 
+class SiteFiyatlariTestleri(unittest.TestCase):
+    """C3: iş almayan bilgisayar fiyatları iş alan bilgisayardan (site) alır."""
+
+    YEREL = {"tek_yuz": 2.0, "tek_yuz_renkli": 10.0, "cift_yuz": 3.0,
+             "cift_yuz_renkli": 16.0, "dosya_tamami_renkli": False,
+             "a3_carpani": 2.0}
+
+    def test_farkli_site_fiyati_alinir(self):
+        site = dict(self.YEREL, tek_yuz=2.5, a3_carpani=1.5)
+        sonuc = ayar_yonetimi.site_fiyatlari({"fiyatlar": site}, self.YEREL)
+        self.assertEqual(sonuc["tek_yuz"], 2.5)
+        self.assertEqual(sonuc["a3_carpani"], 1.5)
+        self.assertEqual(set(sonuc), set(self.YEREL))
+
+    def test_ayni_fiyat_icin_degisiklik_yok(self):
+        site = {k: (int(v) if isinstance(v, float) and v.is_integer() else v)
+                for k, v in self.YEREL.items()}
+        self.assertIsNone(
+            ayar_yonetimi.site_fiyatlari({"fiyatlar": site}, self.YEREL))
+
+    def test_eksik_ya_da_bozuk_site_fiyati_kullanilmaz(self):
+        for fiyatlar in (None, "metin", {}, dict(self.YEREL, tek_yuz=-1),
+                         dict(self.YEREL, cift_yuz="3")):
+            with self.subTest(fiyatlar=fiyatlar):
+                self.assertIsNone(ayar_yonetimi.site_fiyatlari(
+                    {"fiyatlar": fiyatlar}, self.YEREL))
+        self.assertIsNone(ayar_yonetimi.site_fiyatlari(None, self.YEREL))
+
+
 class RenkEsigiTestleri(unittest.TestCase):
     def test_esik_denetlenir(self):
         eski = sayac.RENK_ESIGI

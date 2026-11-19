@@ -292,6 +292,36 @@ class QrAdresiTestleri(unittest.TestCase):
                 "http://127.0.0.1/d/abcd1234")
 
 
+class IsAlanRolTestleri(unittest.TestCase):
+    """C3: sunucu bu bilgisayarın iş alan olup olmadığını söyler."""
+
+    def test_is_listesi_rolu_okunur(self):
+        with SahteSunucu({("GET", "/api/isler"): (200, {
+                "basarili": True, "isler": [], "is_alici": False,
+                "alici_cihaz": "Kasa PC"})}) as s:
+            istemci = s.istemci()
+            self.assertEqual(istemci.isleri_listele(), [])
+            self.assertIs(istemci.alici, False)
+            self.assertEqual(istemci.alici_cihaz, "Kasa PC")
+
+    def test_eski_sunucuda_rol_bilinmez(self):
+        with SahteSunucu({("GET", "/api/isler"): (200, {
+                "basarili": True, "isler": []})}) as s:
+            istemci = s.istemci()
+            istemci.isleri_listele()
+            self.assertIsNone(istemci.alici)
+            self.assertIsNone(istemci.alici_cihaz)
+
+    def test_dukkan_bilgisi_rolu_tasir(self):
+        with SahteSunucu({("GET", "/api/dukkan"): (200, {
+                "basarili": True,
+                "dukkan": {"ad": "Merkez", "is_alici": False,
+                           "alici_cihaz": "Kasa PC"}})}) as s:
+            bilgi = s.istemci().dukkan_bilgisi()
+            self.assertIs(bilgi["is_alici"], False)
+            self.assertEqual(bilgi["alici_cihaz"], "Kasa PC")
+
+
 class SiteHizmetTestleri(unittest.TestCase):
     def test_panelde_kapatilan_hizmet_yerelde_kapali_kalir(self):
         mevcut = {ad: True for ad in sayac.HIZMET_ANAHTARLARI}

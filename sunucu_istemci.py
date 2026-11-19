@@ -120,6 +120,10 @@ class Istemci:
         self.adres = adres_duzenle(adres)
         self.anahtar = anahtar or ""
         self.zaman_asimi = zaman_asimi
+        # Son iş listesinde sunucunun söylediği rol: bu bilgisayar dükkânın
+        # "iş alan" bilgisayarı mı (True/False); eski sunucuda None.
+        self.alici = None
+        self.alici_cihaz = None
 
     # -- iç yardımcı -----------------------------------------------------
 
@@ -246,7 +250,8 @@ class Istemci:
         ad = kaynak.get("ad")
         sonuc = {"ad": ad.strip() if isinstance(ad, str) else ""}
         for alan in ("kod", "sayfa", "acik", "duyuru", "fiyatlar",
-                     "hizmetler", "fiyat_zamani"):
+                     "hizmetler", "fiyat_zamani", "is_alici",
+                     "alici_cihaz"):
             if alan in kaynak:
                 sonuc[alan] = kaynak[alan]
         return sonuc
@@ -276,6 +281,10 @@ class Istemci:
         if durum:
             yol += "?durum=" + urllib.parse.quote(durum)
         veri = self._json_iste("GET", yol)
+        alici = veri.get("is_alici")
+        self.alici = alici if isinstance(alici, bool) else None
+        cihaz = veri.get("alici_cihaz")
+        self.alici_cihaz = cihaz if isinstance(cihaz, str) and cihaz else None
         isler = veri.get("isler")
         return isler if isinstance(isler, list) else []
 

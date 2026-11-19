@@ -171,4 +171,8 @@ class IsSenkronu:
             "silinen": len(yeni),
             "sorun": "; ".join(sorunlar) if sorunlar else None,
             "alinamayan": alinamayan,
+            # Bu bilgisayar dükkânın iş alan bilgisayarı mı (sunucu söyler;
+            # eski sunucuda None). İş almayan bilgisayara liste boş gelir.
+            "alici": getattr(self.istemci, "alici", None),
+            "alici_cihaz": getattr(self.istemci, "alici_cihaz", None),
         }
