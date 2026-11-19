@@ -172,6 +172,30 @@ def satir_degerleri(satir):
     return sayac.satir_listeye_cevir(satir)
 
 
+def silme_uyarisi(satirlar):
+    """Silinecek satırlarda siteden gelmiş, basılmamış iş varsa uyarı metni.
+
+    Bu işlerin sunucudaki kopyası indirilir indirilmez silindiği için
+    tablodan silinen dosya geri gelmez; dosya birkaç gün `silinenler`
+    klasöründe saklanır. "Sunucudan alınamadı" yer tutucuları (dosyası
+    olmayan, sunucuda bekleyen işler) ve basılmış işler sayılmaz.
+    Uyarı gerekmiyorsa "" döner.
+    """
+    risk = [s for s in satirlar
+            if s.get("sunucu_id") and not s.get("basildi")
+            and s.get("durum") != "Sunucudan alınamadı"]
+    if not risk:
+        return ""
+    siralar = ", ".join(str(s.get("sira") or "-") for s in risk[:10])
+    if len(risk) > 10:
+        siralar += "…"
+    return (f"{len(risk)} iş siteden geldi ve henüz basılmadı (sıra "
+            f"{siralar}). Bu dosyaların sunucudaki kopyası artık yok.\n\n"
+            f"Silerseniz dosyalar {yerel_kayit.SILINENLER_GUN} gün "
+            f"'silinenler' klasöründe durur (\"Silinenler\" düğmesi), sonra "
+            f"tamamen silinir.")
+
+
 def qr_engeli(dukkan_sayfasi, giris_var):
     """QR basılamıyorsa nedenini söyleyen metin; basılabiliyorsa "".
 
@@ -418,6 +442,9 @@ class Uygulama:
                    command=self.qr_cikti).pack(side="left", padx=6, pady=6)
         ttk.Button(alt, text="Fiyatları Yenile",
                    command=self.fiyatlari_yenile).pack(side="left", pady=6)
+        ttk.Button(alt, text="Silinenler",
+                   command=self.silinenleri_ac).pack(side="left", padx=6,
+                                                      pady=6)
         self.durum_degiskeni = tk.StringVar(value="Hazır")
         ttk.Label(alt, textvariable=self.durum_degiskeni).pack(side="right", pady=6)
 
@@ -841,6 +868,10 @@ class Uygulama:
     def _bekleyen_yerel_isleri_yukle(self):
         """Program kapalıyken indirilmiş, henüz basılmamış işleri tabloya koyar."""
         self.yerel.basilan_dosyalari_temizle()
+        try:
+            self.yerel.silinenleri_temizle()
+        except OSError:
+            pass  # temizlik yapılamadı diye açılış durmaz
         for kayit in self.yerel.bekleyenler():
             self._sunucudan_is_ekle(kayit)
 
@@ -1110,6 +1141,11 @@ class Uygulama:
             messagebox.showinfo("Seçim yok",
                                 "Önce tablodan en az bir dosya seçin.")
             return
+        uyari = silme_uyarisi(
+            [self.iid_mapla[i] for i in secim if i in self.iid_mapla])
+        if uyari and not messagebox.askyesno(
+                "Basılmamış iş", uyari + "\n\nYine de silinsin mi?"):
+            return
         for iid in secim:
             satir = self.iid_mapla.pop(iid, None)
             if satir:
@@ -1117,33 +1153,59 @@ class Uygulama:
                 self.ekli_yollar.discard(yol_anahtari(satir["tam_yol"]))
                 if satir in self.satirlar:
                     self.satirlar.remove(satir)
-                # Sunucu işi listeden çıkarıldıysa yerel kopyası da gitsin
                 if satir.get("sunucu_id"):
                     self.sunucu_idler.discard(satir["sunucu_id"])
                     self.alinamayan_satirlar.pop(satir["sunucu_id"], None)
-                    self.yerel.sil(satir["sunucu_id"])
+                    self._sunucu_isini_birak(satir)
             self.tablo.delete(iid)
         self._toplamlari_guncelle()
+
+    def _sunucu_isini_birak(self, satir):
+        """Tablodan çıkan site işinin yerel kopyası: basılmışsa silinir,
+        basılmamışsa birkaç gün 'silinenler'de saklanır."""
+        is_id = satir["sunucu_id"]
+        try:
+            if satir.get("basildi"):
+                self.yerel.sil(is_id)
+            else:
+                self.yerel.silinenlere_tasi(is_id)
+        except OSError as hata:
+            self.durum_degiskeni.set(f"Yerel kopya taşınamadı: {hata}")
+
+    def silinenleri_ac(self):
+        """'silinenler' klasörünü dosya gezgininde açar."""
+        klasor = self.yerel.silinenler
+        try:
+            klasor.mkdir(parents=True, exist_ok=True)
+            if hasattr(os, "startfile"):
+                os.startfile(str(klasor))  # Windows
+            else:
+                webbrowser.open(klasor.as_uri())
+        except OSError as hata:
+            messagebox.showerror("Silinenler",
+                                 f"Klasör açılamadı:\n{klasor}\n\n{hata}")
 
     def listeyi_temizle(self):
         """Tablodaki bütün satırları siler (önce sorar)."""
         if not self.satirlar:
             return
-        if not messagebox.askyesno(
-                "Listeyi temizle",
-                "Listedeki TÜM dosyalar silinecek. Emin misiniz?"):
+        soru = "Listedeki TÜM dosyalar silinecek."
+        uyari = silme_uyarisi(self.satirlar)
+        if uyari:
+            soru += "\n\n" + uyari
+        if not messagebox.askyesno("Listeyi temizle",
+                                   soru + "\n\nEmin misiniz?"):
             return
         for satir in self.satirlar:
             if satir.get("sunucu_id"):
-                self.yerel.sil(satir["sunucu_id"])
+                self._sunucu_isini_birak(satir)
         self.tablo.delete(*self.tablo.get_children())
         self.satirlar = []
         self.iid_mapla = {}
         self.ekli_yollar = set()
         self.sunucu_idler = set()
         self.alinamayan_satirlar = {}
-        self.toplam_degiskeni.set("Toplam: —")
-        self.uyari_degiskeni.set("")
+        self._toplamlari_guncelle()  # toplam, kasa özeti ve uyarı boşalır
         self.durum_degiskeni.set("Hazır")
 
     def _secili_satirlar(self):

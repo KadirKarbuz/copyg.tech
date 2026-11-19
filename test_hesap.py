@@ -367,6 +367,35 @@ class QrEngeliTestleri(unittest.TestCase):
         self.assertNotIn("giriş yapın", metin.lower())
 
 
+class SilmeUyarisiTestleri(unittest.TestCase):
+    """C5: basılmamış site işi silinmeden önce ayrıca sorulur."""
+
+    def _satir(self, **alanlar):
+        satir = {"sira": "", "dosya": "a.pdf", "sunucu_id": "",
+                 "basildi": False, "durum": ""}
+        satir.update(alanlar)
+        return satir
+
+    def test_basilmamis_site_isi_uyarilir(self):
+        satirlar = [
+            self._satir(sira=4, sunucu_id="x" * 32, durum="Yeni"),
+            self._satir(sira=5, sunucu_id="y" * 32, durum="Basıldı",
+                        basildi=True),
+            self._satir(dosya="elle.pdf"),
+            self._satir(sira=6, sunucu_id="z" * 32,
+                        durum="Sunucudan alınamadı"),
+        ]
+        metin = sg.silme_uyarisi(satirlar)
+        self.assertIn("1 iş", metin)
+        self.assertIn("4", metin)
+        self.assertIn("silinenler", metin)
+
+    def test_uyari_gerekmiyorsa_bos(self):
+        satirlar = [self._satir(dosya="elle.pdf"),
+                    self._satir(sira=5, sunucu_id="y" * 32, basildi=True)]
+        self.assertEqual(sg.silme_uyarisi(satirlar), "")
+
+
 class EtiketTestleri(unittest.TestCase):
     """satir_etiketleri: 'basildi' rengi Uygula/Yenile sonrası korunur."""
 

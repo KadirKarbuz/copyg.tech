@@ -317,5 +317,72 @@ class QrTestleri(unittest.TestCase):
         self.assertIn("td.s", html)
 
 
+
+class SilinenlerTestleri(unittest.TestCase):
+    """C5: basılmamış site işi silinince dosya 7 gün 'silinenler'de durur."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def _indirilmis_is(self, is_id, sira=7, silindi=True):
+        klasor = self.yerel.dosyalar / is_id
+        klasor.mkdir(parents=True)
+        dosya = klasor / "odev.pdf"
+        dosya.write_bytes(PDF)
+        self.assertTrue(self.yerel.ekle(is_kaydi(is_id, "odev.pdf", sira=sira),
+                                        dosya))
+        if silindi:
+            self.yerel.sunucudan_silindi(is_id)
+        return dosya
+
+    def test_dosya_silinenlere_tasinir_ve_kayit_kalir(self):
+        self._indirilmis_is("a" * 32)
+        hedef = self.yerel.silinenlere_tasi("a" * 32)
+        self.assertIsNotNone(hedef)
+        self.assertFalse((self.yerel.dosyalar / ("a" * 32)).exists())
+        self.assertEqual(hedef.parent, self.yerel.silinenler)
+        self.assertIn("sira7", hedef.name)
+        self.assertEqual(len(list(hedef.glob("*odev.pdf"))), 1)
+        bilgi = json.loads((hedef / "bilgi.json").read_text(encoding="utf-8"))
+        self.assertEqual(bilgi["sira"], 7)
+        self.assertEqual(bilgi["dosya"], "odev.pdf")
+        # Kayıt kalır: aynı iş yeniden indirilmez, açılışta tabloya gelmez
+        self.assertTrue(self.yerel.var_mi("a" * 32))
+        self.assertEqual(self.yerel.kayit("a" * 32)["durum"], "silindi")
+        self.assertEqual(self.yerel.bekleyenler(), [])
+        yeniden = yerel_kayit.YerelKayit(self.kok)
+        self.assertEqual(yeniden.kayit("a" * 32)["durum"], "silindi")
+        self.assertEqual(yeniden.bekleyenler(), [])
+
+    def test_sunucudan_silme_tekrari_surer(self):
+        self._indirilmis_is("b" * 32, silindi=False)
+        self.yerel.silinenlere_tasi("b" * 32)
+        self.assertIn("b" * 32, self.yerel.silinmemisler())
+
+    def test_bilinmeyen_is_hata_vermez(self):
+        self.assertIsNone(self.yerel.silinenlere_tasi("c" * 32))
+
+    def test_yedi_gunden_eskiler_temizlenir(self):
+        from datetime import datetime, timedelta
+        simdi = datetime(2026, 11, 20, 12, 0, 0)
+        self._indirilmis_is("d" * 32, sira=1)
+        self._indirilmis_is("e" * 32, sira=2)
+        eski = self.yerel.silinenlere_tasi(
+            "d" * 32, simdi=simdi - timedelta(days=8))
+        yeni = self.yerel.silinenlere_tasi(
+            "e" * 32, simdi=simdi - timedelta(days=1))
+        self.assertEqual(self.yerel.silinenleri_temizle(simdi=simdi), 1)
+        self.assertFalse(eski.exists())
+        self.assertTrue(yeni.exists())
+
+    def test_temizlik_klasor_yokken_sifir(self):
+        self.assertEqual(self.yerel.silinenleri_temizle(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
