@@ -4,20 +4,22 @@ Bu dosya, VPS'te yapılanların kaydıdır. Kaynak: VPS'teki Claude oturumunun
 2026-11-15/16 tarihli kurulum raporu. Bu bilgisayardan VPS görülemez; aşağıdaki
 her şey o rapora dayanır.
 
-Son güncelleme: 2026-11-16
+Son güncelleme: 2026-11-19
 
 ## Durum
 
 - **https://copyg.tech çalışıyor.** Kurulum raporundaki doğrulama listesinin
   tamamı geçti.
-- **Çalışan kod 2026-11-16 sürümü** (`VPS_GUNCELLEME_2026-11-16.txt` ile
-  yüklendi). Değişmeyen dosyalar (`uygulama.js`, `stil.css`, `__init__.py`)
+- **Çalışan kod 2026-11-16b sürümü** (2026-11-17'de yüklendi, özet
+  `99c5297e…` tuttu, 50/50 test geçti). Önceki sürüm 2026-11-16
+  (`VPS_GUNCELLEME_2026-11-16.txt` ile yüklenmişti).
+- **Sürüm 4 (çok dükkan) YAYINDA — 2026-11-17 15:38 UTC.** Caddy
+  127.0.0.1:8766'ya (`copyg-v4.service`, `/opt/copyg/v4`) gidiyor.
+  Eski `copyg.service` (16b, 8765) durduruldu, silinmedi; geri dönüş için
+  hazır (aşağıda). Değişmeyen dosyalar (`uygulama.js`, `stil.css`, `__init__.py`)
   ilk kurulumdaki haliyle duruyor.
 - **Dükkan programı henüz bağlanmadı.** Anahtar programın `ayarlar.json`
   dosyasına yazılınca bekleyen işler çekilip sunucudan silinecek.
-- **2026-11-16b düzeltme paketi hazır, VPS'e henüz gönderilmedi.** Yalnızca
-  `sunucu.py` değişiyor (dosya adı başlığı ve Latin dışı adlar). Ayrıntı
-  aşağıda.
 - **Gizli anahtar bu dosyaya bilerek yazılmadı.** VPS'te
   `/opt/copyg/sunucu/ayarlar.json` içindedir. Dükkan programının
   `ayarlar.json` dosyasına adres (`https://copyg.tech`) ile birlikte yazılacak.
@@ -170,7 +172,7 @@ Kodda yapılanlar:
 VPS'teki adımlar `YUKLEME_ADIMLARI.md` içinde; özet: servisi durdur, yedek
 al, üç dosyayı kopyala, servisi başlat, sağlık + 50 MB yükleme denemesi.
 
-## 2026-11-16b düzeltme sürümü (hazır, gönderilmedi)
+## 2026-11-16b düzeltme sürümü (VPS'e yüklendi, 2026-11-17)
 
 Dosyalar:
 
@@ -189,6 +191,189 @@ Kodda yapılanlar:
   karakterleri `_` olur; `../` ve sürücü harfi kaçışı engelli.
 - `X-Dosya-Adi` için Türkçe, Arapça, Rusça ve Farsça adlarla yükle-indir
   testi eklendi (bayt bayt aynı içerik, başlık çözülünce aynı ad).
+
+## Sürüm 4 — çok dükkanlı site (yayında, 2026-11-17 15:38 UTC)
+
+Kaynak: GitHub deposu `KadirKarbuz/copyg.tech` → `sunucu/` (VPS'te
+`/root/copyg-repo`, deploy key `~/.ssh/copyg_repo_deploy`, yazma izinli).
+Eski çalışma kopyası `/root/copyg-v4/sunucu` artık kaynak değildir. Kurulu kopya
+`/opt/copyg/v4/sunucu`, servis `/etc/systemd/system/copyg-v4.service`
+(copyg.service'in aynısı; yollar `/opt/copyg/v4/...`, port 8766).
+`/opt/copyg/v4/sunucu/ayarlar.json` canlı ayarların kopyasıdır (yalnız
+`port` 8766); canlı `ayarlar.json`'a dokunulmadı.
+
+### Ne değişti
+
+- Dükkan sahibi `/kayit` sayfasında kaydolur (ad, e-posta, şifre, telefon,
+  adres). Hesap `bekliyor` durumunda başlar; onaylanmadan `/d/<kod>`,
+  QR ve program anahtarı çalışmaz.
+- Yönetici paneli `/yonetim`: bekleyen kayıtları onayla/reddet, dükkanı
+  askıya al/yeniden aç, dükkan listesi, bugünkü iş ve bekleyen iş sayısı.
+- Dükkan paneli `/panel`: açık/kapalı, kısa duyuru, hizmetler (sb, renkli,
+  tek, cift, A4, A3, foto), QR (indir/yazdır), bağlantı, programdan gelen
+  fiyatlar (salt okunur), program anahtarı oluştur/yenile.
+- Müşteri sayfası `https://copyg.tech/d/<kod>`: dosya seç → önizle ve
+  ayarla → fiyatı gör → gönder → sıra numarası. PDF sayfaları tarayıcıda
+  pdf.js ile çizilir, renk taraması tarayıcıda yapılır, tahmini fiyat anında
+  güncellenir; "Kesin tutarı dükkan onaylar" notu görünür.
+- Ana sayfa `/` geçiş süresince **varsayılan dükkanın** (eski tek dükkan)
+  yükleme sayfasıdır; eski QR'lar çalışmaya devam eder.
+- Veri SQLite'ta: `veri/copyg.db`. Dosyalar `veri/dosyalar/d<id>/<iş>/`.
+  Varsayılan dükkanın dosyaları eski yerinde (`veri/dosyalar/<iş>/`).
+  İlk açılışta `isler.json` ve `sayac.json` aktarılır,
+  `*.aktarildi` adıyla saklanır.
+- Şifreler `hashlib.scrypt` (n=2^14, r=8, p=1, 16 bayt tuz); program
+  anahtarları ve oturum jetonları yalnız SHA-256 özetiyle tutulur.
+  Oturum çerezi `__Host-oturum` (HttpOnly; Secure; SameSite=Lax; 12 saat).
+  Panel/yönetim değişiklikleri `X-CSRF` başlığı ister; giriş/kayıt yalnız
+  JSON kabul eder. 15 dakikada IP ve e-posta başına 10 hatalı giriş, IP
+  başına saatte 5 kayıt.
+- Yeni sınırlar (ayarlar.json'a eklenmedi, varsayılanlar geçerli):
+  `dukkan_depolama_limiti_mb` 512, `dukkan_saatlik_yukleme_limiti` 300,
+  `eski_anahtar_gecerli` true, `ana_sayfa_varsayilan_dukkan` true,
+  `oturum_saati` 12, `giris_deneme_limiti` 10, `kayit_saatlik_limiti` 5.
+- Eski korumaların hepsi aynen duruyor (imza, ZIP yol kaçışı ve şişme,
+  ad temizleme, `quote()` başlık, 24 saat silme, X-Forwarded-For, toplam
+  depolama). Ek olarak CSP, nosniff, Referrer-Policy: no-referrer
+  (dükkan kodu başka sitelere sızmasın), X-Frame-Options: DENY.
+- QR saf Python ile üretilir (`qrkod.py`, ek paket yok).
+
+### Program için API sözleşmesi (son hâli)
+
+Kimlik: `X-Anahtar: <dükkan anahtarı>`. Anahtar panelden oluşturulur ve
+yalnız o anda bir kez gösterilir (veritabanında özeti var; sonradan
+görülemez, yalnız yenilenir). Eski `gizli_anahtar` geçiş süresince
+varsayılan dükkandır (`eski_anahtar_gecerli: false` ile kapanır). Askıdaki
+ya da onaysız dükkanın anahtarı 401 alır. Başka dükkanın işi her uçta 404.
+
+| Uç | Açıklama |
+|---|---|
+| `GET /api/isler[?durum=bekliyor]` | Yalnız o dükkanın işleri |
+| `GET /api/is/<id>/dosya` | Dosya; ad `X-Dosya-Adi` başlığında yüzde-kodlu. Eski yol `GET /api/dosya/<id>` de çalışır |
+| `DELETE /api/is/<id>` | İşi ve dosyasını siler |
+| `POST /api/is/<id>/durum` | `{"durum": "bekliyor"\|"basildi"\|"iptal"}`. Eski yol `POST /api/durum/<id>` de çalışır |
+| `GET /api/dukkan` | `{ad, kod, sayfa, acik, duyuru, hizmetler, fiyatlar, fiyat_zamani}` |
+| `PUT /api/dukkan/fiyatlar` | fiyatlar.json içeriği; `tek_yuz`, `tek_yuz_renkli` (YÜZ başına), `cift_yuz`, `cift_yuz_renkli` (YAPRAK başına) 0 veya üstü sayı, `dosya_tamami_renkli` true/false; eksik/negatif/metin → 400. Fazla alanlar yok sayılır |
+| `PUT /api/dukkan/hizmetler` | Kısmi: `{"acik": bool, "duyuru": "≤200", "hizmetler": {"renkli": false, ...}}`; panel ile aynı veri |
+| `POST /api/program/giris` | `{"eposta", "sifre", "cihaz"}` (anahtarsız). Onaylı dükkan → 200 `{"anahtar", "dukkan"}`; her girişte bu cihaza özel YENİ anahtar. Onaysız → 403 `{"durum": "bekliyor"\|"reddedildi"\|"askida"}`. Yanlış → 401. Giriş sınırı (15 dk'da 10 hata) burada da geçerli |
+| `POST /api/program/cikis` | `X-Anahtar` ile; o anahtarı siler. Sonra 401 |
+| `GET /api/program/surum` | İndirme sayfası için `{hazir, surum, dosya, sha256, boyut, tarih}` |
+
+Anahtarlı uçlarda: bilinmeyen anahtar 401; bilinen anahtar ama dükkan
+askıda/reddedildi → 403 `{"durum": ...}` (hemen, önbellek yok). Panelde
+"Bağlı cihazlar" listesi (cihaz adı, bağlanma, son kullanım) ve tek tek
+"Bağlantıyı kes" var; panelden elle cihaz anahtarı da üretilebilir.
+
+`GET /api/isler` her işte: `id, sira, tarih, olusturma, ad, dosya, boyut,
+kopya, baski (tek|cift), renk_modu (sb|renkli), kagit (A4|A3),
+sayfa_tahmini (int|null), renkli_sayfalar (liste|null), tahmini_fiyat
+(sayı|null), ayar, kaynak, durum`. `sayfa_tahmini`/`renkli_sayfalar`
+tarayıcının bildirdiğidir; program başlangıç ayarı olarak alır ama kendi
+sayımını yapar. `tahmini_fiyat` sunucuda yeniden hesaplanır (tarayıcının
+fiyatına güvenilmez).
+
+`fiyatlar` ayrıca isteğe bağlı `a3_carpani` alır (yoksa 2; 0, negatif,
+metin → 400). A3 tahmini = A4 tutarı × a3_carpani.
+
+Fiyat kuralı (`sunucu.fiyat_hesapla` = `site/fiyat.js fiyatHesapla`):
+siyah-beyazda renkli yüz yok; renklide yalnız renkli sayfalar renkli
+fiyattan (`dosya_tamami_renkli` ya da renk bilgisi yoksa hepsi); tek yüz
+yüz başına; çift yüz yaprak fiyatı/2 yüz başına, yalnız dolu yüzler sayılır
+(son yaprağın boş yüzü ücretsiz); sonuç × kopya, kuruşa yarım-yukarı
+yuvarlanır. A3'te tutar a3_carpani ile çarpılır (kopyadan önce). Fiyat yoksa ya da
+sayfa sayısı bilinmiyorsa (Word/PowerPoint, ZIP içeriği) `null` → "fiyat
+dükkanda hesaplanır".
+Renk (programla aynı): sayfa pdf.js ile 72 dpi × 0.5 ölçekte çizilir;
+gri = Pillow convert("L") = (R*299 + G*587 + B*114)/1000, Pillow'un
+tamsayı biçimi `(R*19595 + G*38470 + B*7471 + 0x8000) >> 16`; bir pikselde
+R, G, B ile gri arasındaki en büyük fark > 20 ise sayfa renkli. Test, JS
+sonucunu gerçek Pillow 10.2 çıktısıyla karşılaştırır.
+
+### Testler
+
+    cd /root/copyg-repo && COPYG_NODE=/root/copyg-v4/araclar/node.sh \
+        python3 -m unittest sunucu.test_sunucu sunucu.test_dukkan
+
+102 test, hepsi geçiyor, atlanan yok: eski 50 + 52 yeni (dükkan ayrımı,
+onay akışı, 25 sayfa ve A3 fiyat örnekleri, JS–Python fiyat eşitliği
+(~1800 durum), JS renk kuralı = Pillow, kapalı hizmet/dükkan, CSRF, giriş
+sınırı, program girişi/çıkışı/cihaz kesme, askıdaki dükkan anahtarı,
+anahtar/şifre özeti, QR geri okuma, indirme sayfası, beş dilde anahtar
+eşitliği, eski veri aktarımı).
+
+Araçlar (`/root/copyg-v4/araclar`, sisteme kurulmadı): node v26.13.1
+(nodejs.org SHASUMS256 doğrulandı; `libatomic1` Ubuntu paketinden yalnız
+bu klasöre açıldı, `node.sh` ile çalışır), pdfjs-dist 6.5.438 (npm sha512
+integrity doğrulandı). Sunucuya giden pdf.js: `site/vendor/pdfjs/`
+(legacy build, cmaps, standard_fonts, wasm; quickjs/eval kopyalanmadı).
+
+### Depodan canlıya kurulum (her kod değişikliğinde)
+
+    cd /root/copyg-repo && git pull
+    COPYG_NODE=/root/copyg-v4/araclar/node.sh python3 -m unittest sunucu.test_sunucu sunucu.test_dukkan
+    tar -C /opt/copyg/v4 -czf /root/copyg-v4-kod-once-$(date +%F-%H%M).tgz \
+        --exclude=sunucu/veri --exclude=sunucu/ayarlar.json --exclude=sunucu/program sunucu
+    install -o copyg -g copyg -m 644 sunucu/sunucu.py sunucu/qrkod.py sunucu/__init__.py /opt/copyg/v4/sunucu/
+    rsync -a --delete --chown=copyg:copyg --chmod=D750,F644 sunucu/site/ /opt/copyg/v4/sunucu/site/
+    systemctl restart copyg-v4 && curl -s https://copyg.tech/api/saglik
+
+`ayarlar.json`, `veri/` ve `program/` canlıda kalır; depodan kopyalanmaz.
+Kurulan commit'i not etmek için: `git -C /root/copyg-repo log -1 --oneline`.
+
+### Programı indir sayfası
+
+`https://copyg.tech/program` herkese açık. Paket yokken "Yakında" yazar.
+Paket yüklemek için (EXE + fiyatlar.json + örnek ayarlar.json içeren zip):
+
+    install -o copyg -g copyg -m 644 copyg-program-1.0.0.zip /opt/copyg/v4/sunucu/program/
+    printf '{"surum": "1.0.0", "dosya": "copyg-program-1.0.0.zip"}' > /opt/copyg/v4/sunucu/program/surum.json
+    chown copyg:copyg /opt/copyg/v4/sunucu/program/surum.json
+
+SHA-256'yı sunucu kendisi hesaplar ve sayfada gösterir; servis yeniden
+başlatılmaz.
+
+### Hâlâ denenmemiş olanlar
+
+- Sayfalar gerçek bir tarayıcıda/telefonda açılmadı (sunucuda tarayıcı
+  yok). JS sözdizimi node ile, fiyat ve renk kuralları testle denetlendi;
+  pdf.js'in tarayıcıda çizimi ve QR'ın telefonla okutulması denenmedi.
+- Yönetici hesabı 2026-11-17'de kullanıcı tarafından açıldı.
+
+### Geçiş (yapıldı: 2026-11-17 15:38:29–15:38:31 UTC)
+
+    systemctl stop copyg
+    tar -C /opt/copyg/sunucu -czf /root/copyg-gecis-once-$(date +%F-%H%M).tgz veri ayarlar.json
+    chmod 600 /root/copyg-gecis-once-*.tgz
+    systemctl stop copyg-v4
+    cp -a /opt/copyg/sunucu/veri/isler.json /opt/copyg/sunucu/veri/sayac.json /opt/copyg/v4/sunucu/veri/ 2>/dev/null
+    cp -a /opt/copyg/sunucu/veri/dosyalar/. /opt/copyg/v4/sunucu/veri/dosyalar/
+    chown -R copyg:copyg /opt/copyg/v4/sunucu/veri
+    systemctl start copyg-v4
+    sed -i 's/reverse_proxy 127.0.0.1:8765/reverse_proxy 127.0.0.1:8766/' /etc/caddy/Caddyfile
+    systemctl reload caddy
+    curl -s https://copyg.tech/api/saglik
+    systemctl enable copyg-v4
+
+Geçiş sonrası denetim (15:39 UTC): `/api/saglik` tamam; `/`, `/kayit`,
+`/giris`, `/program` 200; eski anahtarla `/api/isler` 200 (bekleyen iş
+yoktu), `/api/dosya/<id>` anahtarı kabul etti (iş olmadığı için 404, 401
+değil — dükkan programına sahte iş düşmesin diye deneme dosyası
+yüklenmedi); anahtarsız 401. Yedek: `/root/copyg-gecis-once-2026-11-17-1538.tgz`,
+`/root/Caddyfile-gecis-once-2026-11-17-1538`.
+
+### Geri dönüş
+
+    sed -i 's/reverse_proxy 127.0.0.1:8766/reverse_proxy 127.0.0.1:8765/' /etc/caddy/Caddyfile
+    systemctl reload caddy
+    systemctl start copyg
+
+Sürüm 3'ün verisi `/opt/copyg/sunucu/veri` içinde dokunulmadan kalır.
+Geçişten sonra sürüm 4'e gelen işler geri dönüşte sürüm 3'te görünmez.
+Yedekler: `/root/copyg-once-b-2026-11-17-1504.tgz` (16b öncesi kod +
+veri + ayarlar), `/root/copyg-yedek-v3-veri-2026-11-17-1524.tgz` (veri +
+ayarlar). İkisinde de gizli anahtar var (root, 600). Açık sorun 8'deki
+gibi müşteri dosyası içerebilirler; iş bitince silinmeli.
+
 
 ## Kayıt
 
@@ -215,3 +400,12 @@ Kodda yapılanlar:
   alfabeleri koruyor. Türkçe/Arapça/Rusça/Farsça adlarla yükle-indir testi
   eklendi (sunucu testleri 50). 16b paketi hazırlandı (özet `99c5297e…`);
   VPS'e gönderilmedi.
+- 2026-11-17 — VPS'teki Claude — 16b yüklendi (zip içindeki sha256.txt
+  tuttu, `99c5297e…`; önce kopyada 50/50 test). Sürüm 4 (çok dükkan)
+  yazıldı: 90 test (1 atlandı: node yok). `/opt/copyg/v4`'te 8766'da
+  çalışıyor; Caddy'ye bağlanmadı. pdf.js indirilemedi, JS denenmedi,
+  yönetici hesabı açılmadı.
+- 2026-11-17 15:38 UTC — VPS'teki Claude — A3 çarpanı, Pillow renk kuralı,
+  program girişi/çıkışı + cihaz başına anahtar, Programı indir sayfası
+  eklendi; pdf.js 6.5.438 yerleştirildi. 102 test geçti. Sürüm 4 yayına
+  alındı (Caddy → 8766); denetimler geçti, geri dönülmedi.

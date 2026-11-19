@@ -1,1 +1,0 @@
-# Yükleme sunucusu paketi.

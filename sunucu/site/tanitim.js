@@ -1,0 +1,1 @@
+ORTAK.basla();

@@ -1,24 +1,33 @@
 # -*- coding: utf-8 -*-
-"""FOTOKOPİ YÜKLEME SUNUCUSU (yerel sürüm)
-==========================================
+"""FOTOKOPİ YÜKLEME SUNUCUSU — çok dükkanlı sürüm (sürüm 4)
+=========================================================
 
-Müşteri telefondan dosya yükler; sunucu yalnızca dosyayı SAKLAR ve dükkân
-programına TESLİM eder. Dosya burada açılmaz, çevrilmez, yazdırılmaz.
-Tek istisna ZIP'tir: güvenlik sınırları içinde açılır ve içindeki
-yazdırılabilir dosyalar ayrı ayrı iş olarak listelenir (şart koşuldu).
+Müşteri telefondan dükkanın QR'ını okutur, dosyasını yükler; sunucu dosyayı
+yalnızca SAKLAR ve o dükkanın programına TESLİM eder. Dosya burada açılmaz,
+çevrilmez, yazdırılmaz. Tek istisna ZIP'tir: güvenlik sınırları içinde
+açılır ve içindeki yazdırılabilir dosyalar ayrı ayrı iş olarak listelenir.
+
+Dükkan sahipleri sitede kaydolur; yönetici onaylayınca dükkanın sayfası
+(https://alan/d/<kod>), QR'ı ve program anahtarı çalışır.
 
 Çalıştırma:
-    python sunucu/sunucu.py
+    python sunucu/sunucu.py                    sunucuyu başlatır
+    python sunucu/sunucu.py yonetici-ekle      yönetici hesabı açar
 
-Bütün ayarlar `sunucu/ayarlar.json` dosyasındadır. Bağımlılık: yalnızca
-Python standart kütüphanesi.
+Bütün ayarlar `sunucu/ayarlar.json` dosyasındadır. Veri SQLite'tadır
+(`veri/copyg.db`). Bağımlılık: yalnızca Python standart kütüphanesi.
 """
 
+import getpass
+import hashlib
 import io
 import json
+import math
 import re
 import secrets
 import shutil
+import sqlite3
+import sys
 import threading
 import time
 import unicodedata
@@ -26,9 +35,15 @@ import uuid
 import zipfile
 from collections import defaultdict, deque
 from datetime import date, datetime, timedelta
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+
+try:  # paket olarak (testler) ya da betik olarak (servis) çalışabilir
+    from . import qrkod
+except ImportError:  # pragma: no cover
+    import qrkod
 
 KOK = Path(__file__).resolve().parent
 AYAR_DOSYASI = KOK / "ayarlar.json"
@@ -47,6 +62,7 @@ UZANTILAR = {
     ".ppt": ("PowerPoint", [b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"]),
     ".pptx": ("PowerPoint", [b"PK\x03\x04"]),
 }
+RESIM_UZANTILARI = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 
 MAKS_AD_UZUNLUGU = 120
 
@@ -64,7 +80,27 @@ VARSAYILAN_AYARLAR = {
     "toplam_depolama_limiti_mb": 2048,
     "silme_saati": 24,
     "temizlik_araligi_dakika": 10,
+    # -- sürüm 4 (çok dükkan) ----------------------------------------------
+    # Eski tek anahtar "varsayılan dükkan" olarak çalışır; geçiş bitince
+    # false yapılır.
+    "eski_anahtar_gecerli": True,
+    # Ana sayfa (/) varsayılan dükkanın yükleme sayfası olsun mu? (Eski
+    # QR'lar copyg.tech'e gidiyor.) false ise ana sayfa tanıtım sayfasıdır.
+    "ana_sayfa_varsayilan_dukkan": True,
+    "varsayilan_dukkan_adi": "copyg",
+    "dukkan_depolama_limiti_mb": 512,
+    "dukkan_saatlik_yukleme_limiti": 300,
+    "oturum_saati": 12,
+    "giris_deneme_limiti": 10,        # 15 dakikada, IP ve e-posta başına
+    "kayit_saatlik_limiti": 5,        # IP başına
+    # Programı indir sayfasının paketi: <program_klasoru>/surum.json
+    # ({"surum": "1.2.0", "dosya": "copyg-program-1.2.0.zip"}) + zip.
+    "program_klasoru": "program",
 }
+
+HIZMETLER = ("sb", "renkli", "tek", "cift", "A4", "A3", "foto")
+FIYAT_ALANLARI = ("tek_yuz", "tek_yuz_renkli", "cift_yuz", "cift_yuz_renkli")
+OTURUM_CEREZI = "__Host-oturum"
 
 
 class IstekHatasi(Exception):
@@ -92,6 +128,130 @@ def ayarlari_yukle(yol=AYAR_DOSYASI):
             raise SystemExit("ayarlar.json bir JSON nesnesi olmalı.")
         ayarlar.update({k: v for k, v in veri.items() if k in ayarlar})
     return ayarlar
+
+
+# ---------------------------------------------------------------------------
+# ŞİFRE, ANAHTAR, FİYAT
+# ---------------------------------------------------------------------------
+
+_SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
+
+
+def sifre_ozetle(sifre):
+    tuz = secrets.token_bytes(16)
+    ozet = hashlib.scrypt(sifre.encode("utf-8"), salt=tuz, dklen=32,
+                          **_SCRYPT)
+    return (f"scrypt${_SCRYPT['n']}${_SCRYPT['r']}${_SCRYPT['p']}$"
+            f"{tuz.hex()}${ozet.hex()}")
+
+
+_SAHTE_OZET = None
+
+
+def sifre_dogrula(sifre, kayitli):
+    """Sabit süreli doğrulama; kayıt yoksa da aynı işi yapar."""
+    global _SAHTE_OZET
+    if not kayitli:
+        if _SAHTE_OZET is None:
+            _SAHTE_OZET = sifre_ozetle(secrets.token_hex(8))
+        kayitli, gercek = _SAHTE_OZET, False
+    else:
+        gercek = True
+    try:
+        _, n, r, p, tuz, ozet = kayitli.split("$")
+        hesap = hashlib.scrypt(sifre.encode("utf-8"),
+                               salt=bytes.fromhex(tuz), n=int(n), r=int(r),
+                               p=int(p), dklen=32)
+    except Exception:
+        return False
+    return secrets.compare_digest(hesap.hex(), ozet) and gercek
+
+
+def anahtar_ozeti(anahtar):
+    return hashlib.sha256(anahtar.encode("utf-8")).hexdigest()
+
+
+def fiyatlari_dogrula(ham):
+    """Dükkan programının gönderdiği fiyatlar.json içeriğini denetler."""
+    if not isinstance(ham, dict):
+        raise IstekHatasi("Fiyatlar bir JSON nesnesi olmalı.")
+    sonuc = {}
+    for alan in FIYAT_ALANLARI:
+        deger = ham.get(alan)
+        if (isinstance(deger, bool) or not isinstance(deger, (int, float))
+                or not math.isfinite(deger)):
+            raise IstekHatasi(f"Fiyat eksik ya da sayı değil: {alan}")
+        if deger < 0 or deger > 1_000_000:
+            raise IstekHatasi(f"Fiyat geçersiz: {alan}")
+        sonuc[alan] = deger
+    tamami = ham.get("dosya_tamami_renkli")
+    if not isinstance(tamami, bool):
+        raise IstekHatasi("Eksik ya da geçersiz: dosya_tamami_renkli "
+                          "(true/false)")
+    sonuc["dosya_tamami_renkli"] = tamami
+    carpan = ham.get("a3_carpani", 2)
+    if (isinstance(carpan, bool) or not isinstance(carpan, (int, float))
+            or not math.isfinite(carpan) or carpan <= 0 or carpan > 1000):
+        raise IstekHatasi("a3_carpani 0'dan büyük bir sayı olmalı.")
+    sonuc["a3_carpani"] = carpan
+    return sonuc
+
+
+def fiyat_hesapla(fiyatlar, sayfa, renkli_sayfalar, renk, baski, kopya,
+                  kagit="A4"):
+    """Tahmini fiyat — site/fiyat.js ile BİREBİR aynı kural ve işlem sırası.
+
+    * Siyah-beyaz seçiliyse hiçbir yüz renkli sayılmaz.
+    * Renkli seçiliyse yalnız renkli sayfalar renkli fiyattan; fiyatlarda
+      dosya_tamami_renkli true ise ya da renk bilgisi yoksa hepsi.
+    * Tek yüz: fiyat YÜZ başına. Çift yüz: YAPRAK fiyatı iki yüze bölünür;
+      yalnız dolu yüzler sayıldığı için son yaprağın boş yüzü ücretsizdir.
+    * A3: A4 tutarı × a3_carpani (fiyatlarda yoksa 2).
+    * Fiyat bilinmiyorsa (fiyat yok, sayfa sayısı yok) None.
+    """
+    if not fiyatlar or not sayfa or kagit not in ("A4", "A3"):
+        return None
+    if renk != "renkli":
+        renkli = 0
+    elif fiyatlar.get("dosya_tamami_renkli") or renkli_sayfalar is None:
+        renkli = sayfa
+    else:
+        renkli = len({s for s in renkli_sayfalar if 1 <= s <= sayfa})
+    sb = sayfa - renkli
+    if baski == "cift":
+        tutar = (sb * fiyatlar["cift_yuz"]
+                 + renkli * fiyatlar["cift_yuz_renkli"]) / 2
+    else:
+        tutar = sb * fiyatlar["tek_yuz"] + renkli * fiyatlar["tek_yuz_renkli"]
+    if kagit == "A3":
+        tutar = tutar * fiyatlar.get("a3_carpani", 2)
+    return math.floor(tutar * kopya * 100 + 0.5) / 100
+
+
+def sayfa_bilgisi_dogrula(ham, uzanti):
+    """Tarayıcının bildirdiği sayfa sayısı ve renkli sayfalar.
+
+    Resim her zaman 1 sayfadır; Word/PowerPoint için sayfa bilinmez.
+    """
+    if not isinstance(ham, dict):
+        ham = {}
+    if uzanti in RESIM_UZANTILARI:
+        sayfa = 1
+    elif uzanti == ".pdf":
+        sayfa = ham.get("sayfa")
+        if isinstance(sayfa, bool) or not isinstance(sayfa, int) \
+                or not 1 <= sayfa <= 10000:
+            sayfa = None
+    else:
+        sayfa = None
+    renkli = ham.get("renkli_sayfalar")
+    if sayfa is None or not isinstance(renkli, list) or len(renkli) > 10000:
+        renkli = None
+    else:
+        renkli = sorted({s for s in renkli
+                         if isinstance(s, int) and not isinstance(s, bool)
+                         and 1 <= s <= sayfa})
+    return sayfa, renkli
 
 
 # ---------------------------------------------------------------------------
@@ -181,11 +341,77 @@ def _zip_guvenli_ad(ad):
 
 
 # ---------------------------------------------------------------------------
-# İŞ DEPOSU
+# VERİTABANI (SQLite) VE DEPO
 # ---------------------------------------------------------------------------
 
+SEMA = """
+CREATE TABLE IF NOT EXISTS dukkan (
+  id INTEGER PRIMARY KEY,
+  kod TEXT UNIQUE NOT NULL,
+  ad TEXT NOT NULL,
+  eposta TEXT UNIQUE,
+  sifre_ozet TEXT,
+  telefon TEXT NOT NULL DEFAULT '',
+  adres TEXT NOT NULL DEFAULT '',
+  durum TEXT NOT NULL DEFAULT 'bekliyor',
+  anahtar_ozet TEXT UNIQUE,
+  acik INTEGER NOT NULL DEFAULT 1,
+  duyuru TEXT NOT NULL DEFAULT '',
+  hizmetler TEXT NOT NULL DEFAULT '{}',
+  fiyatlar TEXT,
+  fiyat_zamani TEXT,
+  varsayilan INTEGER NOT NULL DEFAULT 0,
+  klasor TEXT NOT NULL DEFAULT '',
+  olusturma TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS isler (
+  id TEXT PRIMARY KEY,
+  dukkan_id INTEGER NOT NULL,
+  sira INTEGER NOT NULL,
+  tarih TEXT NOT NULL,
+  olusturma TEXT NOT NULL,
+  dosya TEXT NOT NULL,
+  boyut INTEGER NOT NULL,
+  ayar TEXT NOT NULL,
+  kaynak TEXT NOT NULL,
+  durum TEXT NOT NULL,
+  durum_zamani TEXT,
+  sayfa_tahmini INTEGER,
+  renkli_sayfalar TEXT,
+  tahmini_fiyat REAL
+);
+CREATE INDEX IF NOT EXISTS isler_dukkan ON isler(dukkan_id);
+CREATE TABLE IF NOT EXISTS sayac (
+  dukkan_id INTEGER PRIMARY KEY, tarih TEXT NOT NULL, son INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS gunluk (
+  dukkan_id INTEGER NOT NULL, tarih TEXT NOT NULL, sayi INTEGER NOT NULL,
+  PRIMARY KEY (dukkan_id, tarih));
+CREATE TABLE IF NOT EXISTS program_anahtar (
+  id INTEGER PRIMARY KEY, dukkan_id INTEGER NOT NULL,
+  ozet TEXT UNIQUE NOT NULL, cihaz TEXT NOT NULL DEFAULT '',
+  olusturma TEXT NOT NULL, son_kullanim TEXT);
+CREATE INDEX IF NOT EXISTS program_anahtar_dukkan
+  ON program_anahtar(dukkan_id);
+CREATE TABLE IF NOT EXISTS yonetici (
+  id INTEGER PRIMARY KEY, eposta TEXT UNIQUE NOT NULL,
+  sifre_ozet TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oturum (
+  ozet TEXT PRIMARY KEY, tur TEXT NOT NULL, sahip_id INTEGER NOT NULL,
+  csrf TEXT NOT NULL, bitis TEXT NOT NULL);
+"""
+
+
+def varsayilan_hizmetler():
+    return {h: True for h in HIZMETLER}
+
+
 class Depo:
-    """İşleri ve dosyaları tutar. Tüm erişim kilit altındadır."""
+    """Dükkanlar, işler, oturumlar ve dosyalar. Erişim kilit altındadır.
+
+    Dosyalar: veri/dosyalar/<dükkan klasörü>/<iş id>/<ad>. Varsayılan
+    (eski) dükkanın klasörü kökün kendisidir: veri/dosyalar/<iş id>/ — eski
+    sürümden kalan işler ve program bozulmasın diye.
+    """
 
     def __init__(self, ayarlar, kok=KOK, saat=None):
         self.ayarlar = ayarlar
@@ -193,13 +419,26 @@ class Depo:
         self.veri = self.kok / ayarlar["veri_klasoru"]
         self.dosyalar = self.veri / "dosyalar"
         self.gecici = self.veri / "gecici"
-        self.is_dosyasi = self.veri / "isler.json"
-        self.sayac_dosyasi = self.veri / "sayac.json"
         self.kilit = threading.RLock()
         self._saat = saat or (lambda: datetime.now())
         self.dosyalar.mkdir(parents=True, exist_ok=True)
         self.gecici.mkdir(parents=True, exist_ok=True)
-        self.isler = self._isleri_oku()
+        self.db = sqlite3.connect(str(self.veri / "copyg.db"),
+                                  check_same_thread=False,
+                                  isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        with self.kilit:
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA busy_timeout=5000")
+            self.db.executescript(SEMA)
+        self.varsayilan_id = self._varsayilan_hazirla()
+        with self.kilit:  # tek anahtarlı ara sürümden kalanlar cihaza taşınır
+            self._yap("INSERT OR IGNORE INTO program_anahtar (dukkan_id, ozet,"
+                      " cihaz, olusturma) SELECT id, anahtar_ozet, 'Panel', ?"
+                      " FROM dukkan WHERE anahtar_ozet IS NOT NULL",
+                      (self._zaman(),))
+            self._yap("UPDATE dukkan SET anahtar_ozet=NULL")
+        self._eski_veriyi_aktar()
 
     # -- zaman / tarih --------------------------------------------------
 
@@ -209,151 +448,244 @@ class Depo:
     def bugun(self):
         return self.simdi().date().isoformat()
 
-    # -- kalıcılık -------------------------------------------------------
+    def _zaman(self):
+        return self.simdi().isoformat(timespec="seconds")
 
-    def _isleri_oku(self):
-        try:
-            veri = json.loads(self.is_dosyasi.read_text(encoding="utf-8"))
-            return veri if isinstance(veri, dict) else {}
-        except Exception:
-            return {}
+    # -- sorgu yardımcıları ------------------------------------------------
 
-    def _isleri_yaz(self):
-        gecici = self.is_dosyasi.with_suffix(".tmp")
-        gecici.write_text(json.dumps(self.isler, ensure_ascii=False,
-                                     indent=1), encoding="utf-8")
-        gecici.replace(self.is_dosyasi)
+    def _hepsi(self, sql, parametre=()):
+        with self.kilit:
+            return [dict(s) for s in self.db.execute(sql, parametre)]
 
-    def _sira_dosyasi_oku(self):
-        try:
-            return json.loads(self.sayac_dosyasi.read_text(encoding="utf-8"))
-        except Exception:
-            return {}
+    def _bir(self, sql, parametre=()):
+        with self.kilit:
+            satir = self.db.execute(sql, parametre).fetchone()
+            return dict(satir) if satir else None
 
-    def _sira_dosyasi_yaz(self, tarih, son):
-        self.sayac_dosyasi.write_text(
-            json.dumps({"tarih": tarih, "son": son}), encoding="utf-8")
+    def _yap(self, sql, parametre=()):
+        with self.kilit:
+            return self.db.execute(sql, parametre)
 
-    def yeni_sira(self):
-        """Günün sıra numarasını verir; gün değişince 1'den başlar."""
+    # -- kurulum / geçiş ---------------------------------------------------
+
+    def _varsayilan_hazirla(self):
+        with self.kilit:
+            satir = self._bir("SELECT id FROM dukkan WHERE varsayilan=1")
+            if satir:
+                return satir["id"]
+            imlec = self._yap(
+                "INSERT INTO dukkan (kod, ad, durum, hizmetler, varsayilan, "
+                "klasor, olusturma) VALUES (?, ?, 'onayli', ?, 1, '', ?)",
+                (secrets.token_urlsafe(12),
+                 str(self.ayarlar.get("varsayilan_dukkan_adi") or "copyg"),
+                 json.dumps(varsayilan_hizmetler()), self._zaman()))
+            return imlec.lastrowid
+
+    def _eski_veriyi_aktar(self):
+        """Sürüm 3'ün isler.json / sayac.json dosyalarını bir kez aktarır."""
+        eski = self.veri / "isler.json"
+        if eski.exists():
+            try:
+                isler = json.loads(eski.read_text(encoding="utf-8"))
+            except Exception:
+                isler = {}
+            with self.kilit:
+                for kayit in (isler or {}).values():
+                    try:
+                        self._yap(
+                            "INSERT OR IGNORE INTO isler (id, dukkan_id, sira,"
+                            " tarih, olusturma, dosya, boyut, ayar, kaynak, "
+                            "durum, durum_zamani) VALUES "
+                            "(?,?,?,?,?,?,?,?,?,?,?)",
+                            (kayit["id"], self.varsayilan_id,
+                             int(kayit.get("sira") or 0),
+                             kayit.get("tarih") or self.bugun(),
+                             kayit.get("olusturma") or self._zaman(),
+                             kayit["dosya"], int(kayit.get("boyut") or 0),
+                             json.dumps(ayar_dogrula(kayit.get("ayar"))),
+                             kayit.get("kaynak") or "yukleme",
+                             kayit.get("durum") or "bekliyor",
+                             kayit.get("durum_zamani")))
+                    except Exception:
+                        continue
+            eski.replace(eski.with_name("isler.json.aktarildi"))
+        sayac = self.veri / "sayac.json"
+        if sayac.exists():
+            try:
+                veri = json.loads(sayac.read_text(encoding="utf-8"))
+                self._yap("INSERT OR REPLACE INTO sayac VALUES (?,?,?)",
+                          (self.varsayilan_id, str(veri.get("tarih")),
+                           int(veri.get("son", 0))))
+            except Exception:
+                pass
+            sayac.replace(sayac.with_name("sayac.json.aktarildi"))
+
+    # -- iş kayıtları ------------------------------------------------------
+
+    @staticmethod
+    def _is_sozluk(satir):
+        kayit = {
+            "id": satir["id"],
+            "sira": satir["sira"],
+            "tarih": satir["tarih"],
+            "olusturma": satir["olusturma"],
+            "dosya": satir["dosya"],
+            "boyut": satir["boyut"],
+            "ayar": json.loads(satir["ayar"]),
+            "kaynak": satir["kaynak"],
+            "durum": satir["durum"],
+            "dukkan_id": satir["dukkan_id"],
+            "sayfa_tahmini": satir["sayfa_tahmini"],
+            "renkli_sayfalar": (json.loads(satir["renkli_sayfalar"])
+                                if satir["renkli_sayfalar"] else None),
+            "tahmini_fiyat": satir["tahmini_fiyat"],
+        }
+        if satir["durum_zamani"]:
+            kayit["durum_zamani"] = satir["durum_zamani"]
+        return kayit
+
+    @property
+    def isler(self):
+        """Bütün işler {id: kayıt} (salt okunur görünüm)."""
+        return {s["id"]: self._is_sozluk(s)
+                for s in self._hepsi("SELECT * FROM isler")}
+
+    def _klasor(self, dukkan_id):
+        satir = self._bir("SELECT klasor FROM dukkan WHERE id=?",
+                          (dukkan_id,))
+        alt = satir["klasor"] if satir else ""
+        return self.dosyalar / alt if alt else self.dosyalar
+
+    def is_klasoru(self, is_id, dukkan_id):
+        return self._klasor(dukkan_id) / is_id
+
+    def yeni_sira(self, dukkan_id=None):
+        """Dükkanın günlük sıra numarası; gün değişince 1'den başlar."""
+        dukkan_id = dukkan_id or self.varsayilan_id
         with self.kilit:
             bugun = self.bugun()
-            veri = self._sira_dosyasi_oku()
-            son = int(veri.get("son", 0)) if veri.get("tarih") == bugun else 0
+            satir = self._bir("SELECT tarih, son FROM sayac WHERE "
+                              "dukkan_id=?", (dukkan_id,))
+            son = satir["son"] if satir and satir["tarih"] == bugun else 0
             son += 1
-            self._sira_dosyasi_yaz(bugun, son)
+            self._yap("INSERT OR REPLACE INTO sayac VALUES (?,?,?)",
+                      (dukkan_id, bugun, son))
             return son
 
-    # -- iş ekleme -------------------------------------------------------
-
-    def is_ekle(self, sira, dosya_adi, veri, ayar, kaynak="yukleme"):
+    def is_ekle(self, sira, dosya_adi, veri, ayar, kaynak="yukleme",
+                dukkan_id=None, bilgi=None):
         """Dosyayı (bellekteki baytlardan) diske yazar, işi kaydeder."""
+        dukkan_id = dukkan_id or self.varsayilan_id
         with self.kilit:
             is_id = uuid.uuid4().hex
-            klasor = self.dosyalar / is_id
+            klasor = self.is_klasoru(is_id, dukkan_id)
             klasor.mkdir(parents=True, exist_ok=False)
             guvenli = dosya_adi_temizle(dosya_adi)
-            yol = klasor / guvenli
-            yol.write_bytes(veri)
+            (klasor / guvenli).write_bytes(veri)
             return self._is_kaydet(is_id, guvenli, len(veri), sira, ayar,
-                                   kaynak)
+                                   kaynak, dukkan_id, bilgi)
 
     def is_ekle_dosya(self, sira, dosya_adi, kaynak_yol, ayar,
-                      kaynak="yukleme"):
+                      kaynak="yukleme", dukkan_id=None, bilgi=None):
         """Geçici dosyayı yerine TAŞIYARAK işi kaydeder (belleğe almaz)."""
+        dukkan_id = dukkan_id or self.varsayilan_id
         with self.kilit:
             is_id = uuid.uuid4().hex
-            klasor = self.dosyalar / is_id
+            klasor = self.is_klasoru(is_id, dukkan_id)
             klasor.mkdir(parents=True, exist_ok=False)
             guvenli = dosya_adi_temizle(dosya_adi)
             yol = klasor / guvenli
             shutil.move(str(kaynak_yol), str(yol))
             return self._is_kaydet(is_id, guvenli, yol.stat().st_size,
-                                   sira, ayar, kaynak)
+                                   sira, ayar, kaynak, dukkan_id, bilgi)
 
-    def _is_kaydet(self, is_id, guvenli, boyut, sira, ayar, kaynak):
-        """İş kaydını oluşturup listeye yazar (kilidi çağıran tutar)."""
-        kayit = {
-            "id": is_id,
-            "sira": sira,
-            "tarih": self.bugun(),
-            "olusturma": self.simdi().isoformat(timespec="seconds"),
-            "dosya": guvenli,
-            "boyut": boyut,
-            "ayar": ayar,
-            "kaynak": kaynak,
-            "durum": "bekliyor",
-        }
-        self.isler[is_id] = kayit
-        self._isleri_yaz()
-        return kayit
+    def _is_kaydet(self, is_id, guvenli, boyut, sira, ayar, kaynak,
+                   dukkan_id, bilgi):
+        bilgi = bilgi or {}
+        renkli = bilgi.get("renkli_sayfalar")
+        self._yap(
+            "INSERT INTO isler (id, dukkan_id, sira, tarih, olusturma, dosya,"
+            " boyut, ayar, kaynak, durum, sayfa_tahmini, renkli_sayfalar, "
+            "tahmini_fiyat) VALUES (?,?,?,?,?,?,?,?,?,'bekliyor',?,?,?)",
+            (is_id, dukkan_id, sira, self.bugun(), self._zaman(), guvenli,
+             boyut, json.dumps(ayar), kaynak, bilgi.get("sayfa"),
+             json.dumps(renkli) if renkli is not None else None,
+             bilgi.get("tahmini_fiyat")))
+        return self.is_getir(is_id)
 
-    def dosya_yolu(self, is_id):
-        kayit = self.isler.get(is_id)
-        if not kayit:
+    def _is_satiri(self, is_id, dukkan_id=None):
+        satir = self._bir("SELECT * FROM isler WHERE id=?", (is_id,))
+        if not satir or (dukkan_id is not None
+                         and satir["dukkan_id"] != dukkan_id):
             return None
-        yol = self.dosyalar / is_id / kayit["dosya"]
+        return satir
+
+    def dosya_yolu(self, is_id, dukkan_id=None):
+        satir = self._is_satiri(is_id, dukkan_id)
+        if not satir:
+            return None
+        yol = self.is_klasoru(is_id, satir["dukkan_id"]) / satir["dosya"]
         return yol if yol.is_file() else None
 
-    def is_getir(self, is_id):
-        with self.kilit:
-            kayit = self.isler.get(is_id)
-            return dict(kayit) if kayit else None
+    def is_getir(self, is_id, dukkan_id=None):
+        satir = self._is_satiri(is_id, dukkan_id)
+        return self._is_sozluk(satir) if satir else None
 
-    def isleri_listele(self, durum=None):
+    def isleri_listele(self, durum=None, dukkan_id=None):
         """İşleri sıra numarasına göre verir (en eski önce)."""
-        with self.kilit:
-            isler = [dict(k) for k in self.isler.values()
-                     if durum is None or k.get("durum") == durum]
-        isler.sort(key=lambda k: (k.get("tarih", ""), k.get("sira", 0),
-                                  k.get("olusturma", "")))
-        return isler
+        sql, parametre = "SELECT * FROM isler WHERE 1=1", []
+        if durum is not None:
+            sql += " AND durum=?"
+            parametre.append(durum)
+        if dukkan_id is not None:
+            sql += " AND dukkan_id=?"
+            parametre.append(dukkan_id)
+        sql += " ORDER BY tarih, sira, olusturma"
+        return [self._is_sozluk(s) for s in self._hepsi(sql, parametre)]
 
-    def durum_guncelle(self, is_id, durum):
+    def durum_guncelle(self, is_id, durum, dukkan_id=None):
         with self.kilit:
-            kayit = self.isler.get(is_id)
-            if kayit is None:
+            if not self._is_satiri(is_id, dukkan_id):
                 return None
-            kayit["durum"] = durum
-            kayit["durum_zamani"] = self.simdi().isoformat(timespec="seconds")
-            self._isleri_yaz()
-            return dict(kayit)
+            self._yap("UPDATE isler SET durum=?, durum_zamani=? WHERE id=?",
+                      (durum, self._zaman(), is_id))
+            return self.is_getir(is_id)
 
-    def is_sil(self, is_id):
+    def is_sil(self, is_id, dukkan_id=None):
         with self.kilit:
-            kayit = self.isler.pop(is_id, None)
-            if kayit is not None:
-                self._isleri_yaz()
-                shutil.rmtree(self.dosyalar / is_id, ignore_errors=True)
-            return kayit
+            satir = self._is_satiri(is_id, dukkan_id)
+            if not satir:
+                return None
+            self._yap("DELETE FROM isler WHERE id=?", (is_id,))
+            shutil.rmtree(self.is_klasoru(is_id, satir["dukkan_id"]),
+                          ignore_errors=True)
+            return self._is_sozluk(satir)
 
     def eskileri_sil(self):
-        """silme_saati'nden eski işleri ve dosyalarını siler."""
+        """silme_saati'nden eski işleri, dosyalarını ve oturumları siler."""
         with self.kilit:
             sinir = self.simdi() - timedelta(hours=self.ayarlar["silme_saati"])
             silinen = []
-            for is_id, kayit in list(self.isler.items()):
+            for satir in self._hepsi("SELECT id, dukkan_id, olusturma "
+                                     "FROM isler"):
                 try:
-                    olus = datetime.fromisoformat(kayit["olusturma"])
+                    olus = datetime.fromisoformat(satir["olusturma"])
                 except Exception:
                     olus = sinir - timedelta(seconds=1)
                 if olus < sinir:
-                    self.isler.pop(is_id, None)
-                    shutil.rmtree(self.dosyalar / is_id, ignore_errors=True)
-                    silinen.append(is_id)
+                    self._yap("DELETE FROM isler WHERE id=?", (satir["id"],))
+                    shutil.rmtree(self.is_klasoru(satir["id"],
+                                                  satir["dukkan_id"]),
+                                  ignore_errors=True)
+                    silinen.append(satir["id"])
+            self._yap("DELETE FROM oturum WHERE bitis < ?", (self._zaman(),))
             self._gecici_temizle()
-            if silinen:
-                self._isleri_yaz()
             return silinen
 
     # -- yükleme sırasında geçici dosyalar --------------------------------
 
     def yeni_gecici_klasor(self):
-        """Bir yükleme isteğinin parçaları için geçici klasör açar.
-
-        Aynı diskte (veri/gecici) olduğu için dosya son yerine taşınırken
-        kopyalanmaz; istek bitince klasör tamamen silinir.
-        """
+        """Bir yükleme isteğinin parçaları için geçici klasör açar."""
         klasor = self.gecici / uuid.uuid4().hex
         klasor.mkdir(parents=True, exist_ok=False)
         return klasor
@@ -372,10 +704,199 @@ class Depo:
             except OSError:
                 pass
 
-    def toplam_boyut(self):
-        """Depodaki iş dosyalarının toplam baytı (disk dolmasın diye)."""
+    def toplam_boyut(self, dukkan_id=None):
+        """İş dosyalarının toplam baytı (hepsi ya da bir dükkanınki)."""
+        if dukkan_id is None:
+            satir = self._bir("SELECT COALESCE(SUM(boyut),0) t FROM isler")
+        else:
+            satir = self._bir("SELECT COALESCE(SUM(boyut),0) t FROM isler "
+                              "WHERE dukkan_id=?", (dukkan_id,))
+        return int(satir["t"])
+
+    def gunluk_artir(self, dukkan_id, sayi):
+        self._yap("INSERT INTO gunluk VALUES (?,?,?) ON CONFLICT(dukkan_id, "
+                  "tarih) DO UPDATE SET sayi = sayi + excluded.sayi",
+                  (dukkan_id, self.bugun(), sayi))
+
+    # -- dükkanlar ---------------------------------------------------------
+
+    @staticmethod
+    def _dukkan_sozluk(satir):
+        if not satir:
+            return None
+        d = dict(satir)
+        d["hizmetler"] = {**varsayilan_hizmetler(),
+                          **json.loads(d["hizmetler"] or "{}")}
+        d["fiyatlar"] = json.loads(d["fiyatlar"]) if d["fiyatlar"] else None
+        d["acik"] = bool(d["acik"])
+        d["varsayilan"] = bool(d["varsayilan"])
+        d.pop("anahtar_ozet", None)
+        d.pop("sifre_ozet", None)
+        return d
+
+    def dukkan_getir(self, dukkan_id):
+        d = self._dukkan_sozluk(self._bir(
+            "SELECT * FROM dukkan WHERE id=?", (dukkan_id,)))
+        if d:
+            d["anahtar_var"] = bool(self._bir(
+                "SELECT 1 FROM program_anahtar WHERE dukkan_id=?",
+                (dukkan_id,)))
+        return d
+
+    def varsayilan_dukkan(self):
+        return self.dukkan_getir(self.varsayilan_id)
+
+    def dukkan_kodla(self, kod):
+        return self._dukkan_sozluk(self._bir(
+            "SELECT * FROM dukkan WHERE kod=?", (kod,)))
+
+    def dukkan_anahtarla(self, anahtar):
+        """Program anahtarından dükkanı bulur (son kullanımı işler)."""
+        if not anahtar:
+            return None
+        ozet = anahtar_ozeti(anahtar)
+        satir = self._bir("SELECT dukkan_id FROM program_anahtar WHERE "
+                          "ozet=?", (ozet,))
+        if not satir:
+            return None
+        self._yap("UPDATE program_anahtar SET son_kullanim=? WHERE ozet=?",
+                  (self._zaman(), ozet))
+        return self.dukkan_getir(satir["dukkan_id"])
+
+    def dukkan_giris_bilgisi(self, eposta):
+        return self._bir("SELECT id, sifre_ozet FROM dukkan WHERE eposta=?",
+                         (eposta,))
+
+    def dukkan_kaydet(self, ad, eposta, sifre, telefon, adres):
+        ozet = sifre_ozetle(sifre)
         with self.kilit:
-            return sum(int(k.get("boyut") or 0) for k in self.isler.values())
+            if self._bir("SELECT 1 FROM dukkan WHERE eposta=?", (eposta,)) \
+                    or self._bir("SELECT 1 FROM yonetici WHERE eposta=?",
+                                 (eposta,)):
+                raise IstekHatasi("Bu e-posta ile zaten bir hesap var.", 409)
+            imlec = self._yap(
+                "INSERT INTO dukkan (kod, ad, eposta, sifre_ozet, telefon, "
+                "adres, durum, hizmetler, olusturma) VALUES "
+                "(?,?,?,?,?,?,'bekliyor',?,?)",
+                (secrets.token_urlsafe(12), ad, eposta, ozet, telefon, adres,
+                 json.dumps(varsayilan_hizmetler()), self._zaman()))
+            dukkan_id = imlec.lastrowid
+            self._yap("UPDATE dukkan SET klasor=? WHERE id=?",
+                      (f"d{dukkan_id}", dukkan_id))
+            return dukkan_id
+
+    def dukkan_durum_ayarla(self, dukkan_id, durum):
+        self._yap("UPDATE dukkan SET durum=? WHERE id=? AND varsayilan=0",
+                  (durum, dukkan_id))
+        return self.dukkan_getir(dukkan_id)
+
+    def dukkan_guncelle(self, dukkan_id, acik=None, duyuru=None,
+                        hizmetler=None):
+        with self.kilit:
+            d = self.dukkan_getir(dukkan_id)
+            if not d:
+                return None
+            yeni_hizmet = dict(d["hizmetler"])
+            yeni_hizmet.update(hizmetler or {})
+            self._yap("UPDATE dukkan SET acik=?, duyuru=?, hizmetler=? "
+                      "WHERE id=?",
+                      (int(d["acik"] if acik is None else acik),
+                       d["duyuru"] if duyuru is None else duyuru,
+                       json.dumps(yeni_hizmet), dukkan_id))
+            return self.dukkan_getir(dukkan_id)
+
+    def fiyat_kaydet(self, dukkan_id, fiyatlar):
+        self._yap("UPDATE dukkan SET fiyatlar=?, fiyat_zamani=? WHERE id=?",
+                  (json.dumps(fiyatlar), self._zaman(), dukkan_id))
+        return self.dukkan_getir(dukkan_id)
+
+    def anahtar_yenile(self, dukkan_id, cihaz="Panel"):
+        """Yeni cihaz anahtarı üretir; düz hâli YALNIZ bir kez döner.
+
+        Her cihaz (program kurulumu) ayrı anahtar alır; veritabanında
+        yalnız özet durur.
+        """
+        anahtar = secrets.token_urlsafe(32)
+        self._yap("INSERT INTO program_anahtar (dukkan_id, ozet, cihaz, "
+                  "olusturma) VALUES (?,?,?,?)",
+                  (dukkan_id, anahtar_ozeti(anahtar), cihaz[:60],
+                   self._zaman()))
+        return anahtar
+
+    def anahtar_sil(self, anahtar):
+        imlec = self._yap("DELETE FROM program_anahtar WHERE ozet=?",
+                          (anahtar_ozeti(anahtar),))
+        return imlec.rowcount > 0
+
+    def cihaz_sil(self, dukkan_id, cihaz_id):
+        imlec = self._yap("DELETE FROM program_anahtar WHERE id=? AND "
+                          "dukkan_id=?", (cihaz_id, dukkan_id))
+        return imlec.rowcount > 0
+
+    def cihazlar(self, dukkan_id):
+        return self._hepsi("SELECT id, cihaz, olusturma, son_kullanim FROM "
+                           "program_anahtar WHERE dukkan_id=? ORDER BY id",
+                           (dukkan_id,))
+
+    def dukkan_listele(self):
+        bugun = self.bugun()
+        satirlar = self._hepsi(
+            "SELECT d.*, COALESCE(g.sayi,0) AS bugun_is, "
+            "(SELECT COUNT(*) FROM isler i WHERE i.dukkan_id=d.id) "
+            "AS bekleyen_is FROM dukkan d LEFT JOIN gunluk g "
+            "ON g.dukkan_id=d.id AND g.tarih=? ORDER BY "
+            "CASE d.durum WHEN 'bekliyor' THEN 0 ELSE 1 END, d.id", (bugun,))
+        sonuc = []
+        for s in satirlar:
+            bugun_is, bekleyen = s.pop("bugun_is"), s.pop("bekleyen_is")
+            d = self._dukkan_sozluk(s)
+            d["anahtar_var"] = bool(self._bir(
+                "SELECT 1 FROM program_anahtar WHERE dukkan_id=?", (d["id"],)))
+            d["bugun_is"], d["bekleyen_is"] = bugun_is, bekleyen
+            sonuc.append(d)
+        return sonuc
+
+    def bugun_is_sayisi(self, dukkan_id):
+        s = self._bir("SELECT sayi FROM gunluk WHERE dukkan_id=? AND tarih=?",
+                      (dukkan_id, self.bugun()))
+        return s["sayi"] if s else 0
+
+    # -- yönetici ve oturumlar --------------------------------------------
+
+    def yonetici_ekle(self, eposta, sifre):
+        ozet = sifre_ozetle(sifre)
+        with self.kilit:
+            if self._bir("SELECT 1 FROM dukkan WHERE eposta=?", (eposta,)):
+                raise IstekHatasi("Bu e-posta bir dükkan hesabında kayıtlı.")
+            self._yap("INSERT INTO yonetici (eposta, sifre_ozet) VALUES (?,?)"
+                      " ON CONFLICT(eposta) DO UPDATE SET "
+                      "sifre_ozet=excluded.sifre_ozet", (eposta, ozet))
+
+    def yonetici_giris_bilgisi(self, eposta):
+        return self._bir("SELECT id, sifre_ozet FROM yonetici WHERE eposta=?",
+                         (eposta,))
+
+    def oturum_ac(self, tur, sahip_id):
+        jeton, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+        bitis = (self.simdi() + timedelta(
+            hours=self.ayarlar["oturum_saati"])).isoformat(timespec="seconds")
+        self._yap("INSERT INTO oturum VALUES (?,?,?,?,?)",
+                  (anahtar_ozeti(jeton), tur, sahip_id, csrf, bitis))
+        return jeton, csrf
+
+    def oturum_bul(self, jeton):
+        if not jeton:
+            return None
+        s = self._bir("SELECT * FROM oturum WHERE ozet=?",
+                      (anahtar_ozeti(jeton),))
+        if not s or s["bitis"] < self._zaman():
+            return None
+        return s
+
+    def oturum_kapat(self, jeton):
+        if jeton:
+            self._yap("DELETE FROM oturum WHERE ozet=?",
+                      (anahtar_ozeti(jeton),))
 
 
 # ---------------------------------------------------------------------------
@@ -639,12 +1160,30 @@ def zip_iceriklerini_ayir(zip_yolu, ayarlar, gecici_klasor):
     return sonuc, atlanan
 
 
-def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor):
-    """Doğrular, gerekiyorsa ZIP'i açar ve işleri oluşturur.
+HIZMET_ADI = {
+    "sb": "siyah-beyaz baskı", "renkli": "renkli baskı",
+    "tek": "tek yüz baskı", "cift": "çift yüz baskı",
+    "A4": "A4 kâğıt", "A3": "A3 kâğıt", "foto": "fotoğraf baskısı",
+}
+
+
+def hizmet_denetle(dukkan, ayar):
+    """Dükkanda kapalı bir hizmet seçildiyse hata verir."""
+    hizmetler = dukkan["hizmetler"]
+    for secim in (ayar["renk"], ayar["baski"], ayar["kagit"]):
+        if not hizmetler.get(secim, True):
+            raise IstekHatasi(f"Bu dükkanda şu an {HIZMET_ADI[secim]} "
+                              "yapılmıyor. Başka bir seçenek seçin.", 409)
+
+
+def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor,
+                   dukkan=None):
+    """Doğrular, gerekiyorsa ZIP'i açar ve işleri dükkana kaydeder.
 
     `dosyalar`: (görünen ad, geçici_yol, boyut) üçlüleri. Dosyalar zaten
     diskte olduğu için hiçbiri bütünüyle belleğe alınmaz.
     """
+    dukkan = dukkan or depo.varsayilan_dukkan()
     if not dosyalar:
         raise IstekHatasi("Hiç dosya gelmedi. 'Dosya Seç' ile dosya seçin.")
 
@@ -654,14 +1193,17 @@ def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor):
     except Exception:
         ayar_verisi = {}
 
+    def ham_indeks(i):
+        if isinstance(ayar_verisi, list):
+            return ayar_verisi[i] if i < len(ayar_verisi) else {}
+        return ayar_verisi
+
     def ayar_indeks(i):
         """i. dosyanın ayarı; ZIP içindekiler ZIP'in ayarını alır."""
-        if isinstance(ayar_verisi, list):
-            return ayar_dogrula(ayar_verisi[i] if i < len(ayar_verisi) else {})
-        return ayar_dogrula(ayar_verisi)
+        return ayar_dogrula(ham_indeks(i))
 
     limit_bayt = ayarlar["dosya_limiti_mb"] * 1024 * 1024
-    hazir = []       # (görünen ad, geçici yol, boyut, kaynak, ayar)
+    hazir = []       # (görünen ad, geçici yol, boyut, kaynak, ayar, ham)
     hatalar = []
     for i, (ad, yol, boyut) in enumerate(dosyalar):
         uzanti = Path(ad).suffix.lower()
@@ -675,7 +1217,8 @@ def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor):
         if hata:
             hatalar.append(f"{dosya_adi_temizle(ad)}: {hata}")
             continue
-        hazir.append((ad, yol, boyut, "yukleme", ayar_indeks(i)))
+        hazir.append((ad, yol, boyut, "yukleme", ayar_indeks(i),
+                      ham_indeks(i)))
 
     zip_atlanan = []
     for i, (ad, yol, boyut) in enumerate(dosyalar):
@@ -697,8 +1240,9 @@ def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor):
             yol, ayarlar, gecici_klasor)
         zip_atlanan.extend(atlanan)
         for ic_ad, ic_yol, ic_boyut in icerikler:
+            # ZIP içindeki sayfaları tarayıcı göremez: sayfa bilgisi yok.
             hazir.append((ic_ad, ic_yol, ic_boyut,
-                          f"zip:{dosya_adi_temizle(ad)}", ayar_indeks(i)))
+                          f"zip:{dosya_adi_temizle(ad)}", ayar_indeks(i), {}))
         if not icerikler:
             hatalar.append(f"{dosya_adi_temizle(ad)}: ZIP içinde "
                            "yazdırılabilir dosya yok")
@@ -714,23 +1258,109 @@ def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor):
     if not hazir:
         raise IstekHatasi("Gönderilecek yazdırılabilir dosya bulunamadı.")
 
-    # Toplam depolama sınırı: kötü niyetli yüklemeler diski doldurmasın.
-    depo_limiti = int(ayarlar.get("toplam_depolama_limiti_mb") or 0)
-    if depo_limiti:
-        yeni_toplam = sum(h[2] for h in hazir)
-        if depo.toplam_boyut() + yeni_toplam > depo_limiti * 1024 * 1024:
-            raise IstekHatasi(
-                "Sunucu deposu şu an dolu; dosyanızı görevliye verin.", 507)
+    for h in hazir:
+        hizmet_denetle(dukkan, h[4])
 
-    sira = depo.yeni_sira()
-    isler = [depo.is_ekle_dosya(sira, ad, yol, ayar, kaynak)
-             for ad, yol, _boyut, kaynak, ayar in hazir]
+    # Depolama sınırları: toplam ve dükkan başına.
+    yeni_toplam = sum(h[2] for h in hazir)
+    depo_limiti = int(ayarlar.get("toplam_depolama_limiti_mb") or 0)
+    if depo_limiti and (depo.toplam_boyut() + yeni_toplam
+                        > depo_limiti * 1024 * 1024):
+        raise IstekHatasi(
+            "Sunucu deposu şu an dolu; dosyanızı görevliye verin.", 507)
+    dukkan_limiti = int(ayarlar.get("dukkan_depolama_limiti_mb") or 0)
+    if dukkan_limiti and (depo.toplam_boyut(dukkan["id"]) + yeni_toplam
+                          > dukkan_limiti * 1024 * 1024):
+        raise IstekHatasi(
+            "Dükkanın deposu şu an dolu; dosyanızı görevliye verin.", 507)
+
+    sira = depo.yeni_sira(dukkan["id"])
+    isler = []
+    for ad, yol, _boyut, kaynak, ayar, ham in hazir:
+        sayfa, renkli = sayfa_bilgisi_dogrula(ham, Path(ad).suffix.lower())
+        bilgi = {
+            "sayfa": sayfa,
+            "renkli_sayfalar": renkli,
+            "tahmini_fiyat": fiyat_hesapla(
+                dukkan["fiyatlar"], sayfa, renkli, ayar["renk"],
+                ayar["baski"], ayar["kopya"], ayar["kagit"]),
+        }
+        isler.append(depo.is_ekle_dosya(sira, ad, yol, ayar, kaynak,
+                                        dukkan["id"], bilgi))
+    depo.gunluk_artir(dukkan["id"], len(isler))
     return sira, isler, zip_atlanan
+
+
+def program_is_ozeti(kayit):
+    """Dükkan programına giden iş kaydı (eski alanlar + yeni sözleşme)."""
+    ayar = kayit["ayar"]
+    return {
+        "id": kayit["id"],
+        "sira": kayit["sira"],
+        "tarih": kayit["tarih"],
+        "olusturma": kayit["olusturma"],
+        "ad": kayit["dosya"],
+        "dosya": kayit["dosya"],
+        "boyut": kayit["boyut"],
+        "kopya": ayar["kopya"],
+        "baski": ayar["baski"],
+        "renk_modu": ayar["renk"],
+        "kagit": ayar["kagit"],
+        "sayfa_tahmini": kayit["sayfa_tahmini"],
+        "renkli_sayfalar": kayit["renkli_sayfalar"],
+        "tahmini_fiyat": kayit["tahmini_fiyat"],
+        "ayar": ayar,
+        "kaynak": kayit["kaynak"],
+        "durum": kayit["durum"],
+        **({"durum_zamani": kayit["durum_zamani"]}
+           if "durum_zamani" in kayit else {}),
+    }
+
+
+def dukkan_acik_bilgi(dukkan):
+    """Müşteri sayfasının gördüğü dükkan bilgisi (gizli alan yok)."""
+    return {
+        "ad": dukkan["ad"],
+        "acik": dukkan["acik"],
+        "duyuru": dukkan["duyuru"],
+        "hizmetler": dukkan["hizmetler"],
+        "fiyatlar": dukkan["fiyatlar"],
+    }
 
 
 # ---------------------------------------------------------------------------
 # HTTP
 # ---------------------------------------------------------------------------
+
+class GirisSiniri:
+    """Başarısız giriş denemelerini anahtar başına (IP, e-posta) sayar."""
+
+    def __init__(self, limit, pencere_saniye=900):
+        self.limit = limit
+        self.pencere = pencere_saniye
+        self.kayitlar = defaultdict(deque)
+        self.kilit = threading.Lock()
+
+    def _temizle(self, kuyruk, simdi):
+        while kuyruk and simdi - kuyruk[0] > self.pencere:
+            kuyruk.popleft()
+
+    def engelli(self, *anahtarlar):
+        simdi = time.monotonic()
+        with self.kilit:
+            for a in anahtarlar:
+                kuyruk = self.kayitlar[a]
+                self._temizle(kuyruk, simdi)
+                if len(kuyruk) >= self.limit:
+                    return True
+            return False
+
+    def basarisiz(self, *anahtarlar):
+        simdi = time.monotonic()
+        with self.kilit:
+            for a in anahtarlar:
+                self.kayitlar[a].append(simdi)
+
 
 class UygulamaSunucusu(ThreadingHTTPServer):
     daemon_threads = True
@@ -740,6 +1370,9 @@ class UygulamaSunucusu(ThreadingHTTPServer):
         self.depo = depo
         self.ayarlar = ayarlar
         self.hiz = HizSiniri(ayarlar["saatlik_ip_limiti"])
+        self.dukkan_hiz = HizSiniri(ayarlar["dukkan_saatlik_yukleme_limiti"])
+        self.giris = GirisSiniri(ayarlar["giris_deneme_limiti"])
+        self.kayit_hiz = HizSiniri(ayarlar["kayit_saatlik_limiti"])
         self.site = KOK / "site"
         self._temizlik_dur = True
         threading.Thread(target=self._temizlik_dongusu, daemon=True).start()
@@ -754,43 +1387,98 @@ class UygulamaSunucusu(ThreadingHTTPServer):
             time.sleep(aralik)
 
 
+HTML = "text/html; charset=utf-8"
+JS = "application/javascript; charset=utf-8"
 STATIK = {
-    "/": ("index.html", "text/html; charset=utf-8"),
-    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", HTML),
+    "/kayit": ("kayit.html", HTML),
+    "/giris": ("giris.html", HTML),
+    "/panel": ("panel.html", HTML),
+    "/yonetim": ("yonetim.html", HTML),
+    "/program": ("program.html", HTML),
+    "/program.js": ("program.js", JS),
     "/stil.css": ("stil.css", "text/css; charset=utf-8"),
-    "/uygulama.js": ("uygulama.js", "application/javascript; charset=utf-8"),
-    "/diller.js": ("diller.js", "application/javascript; charset=utf-8"),
+    "/uygulama.js": ("uygulama.js", JS),
+    "/fiyat.js": ("fiyat.js", JS),
+    "/ortak.js": ("ortak.js", JS),
+    "/hesap.js": ("hesap.js", JS),
+    "/tanitim.js": ("tanitim.js", JS),
+    "/panel.js": ("panel.js", JS),
+    "/yonetim.js": ("yonetim.js", JS),
+    "/diller.js": ("diller.js", JS),
+    "/simge.svg": ("simge.svg", "image/svg+xml"),
 }
+VENDOR_TURLERI = {".mjs": JS, ".js": JS, ".wasm": "application/wasm",
+                  ".bcmap": "application/octet-stream",
+                  ".pfb": "application/octet-stream",
+                  ".ttf": "font/ttf"}
+GUVENLIK_BASLIKLARI = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+        "worker-src 'self' blob:; img-src 'self' data: blob:; "
+        "style-src 'self'; connect-src 'self'; object-src 'none'; "
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),
+}
+DURUM_MESAJI = {
+    "bekliyor": "Dükkan hesabı onay bekliyor.",
+    "reddedildi": "Dükkan kaydı reddedildi.",
+    "askida": "Dükkan askıya alındı.",
+}
+IS_ID = re.compile(r"[0-9a-f]{32}")
+EPOSTA = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}")
+TELEFON = re.compile(r"[0-9+()\- ]{5,30}")
 
 
 class IstekIsleyici(BaseHTTPRequestHandler):
-    server_version = "FotokopiSunucu/1.0"
+    server_version = "FotokopiSunucu/4"
 
     def log_message(self, *_args):
         # Kişisel veri/istek gürültüsü kaydı tutmuyoruz.
         pass
 
-    # -- yardımcılar -----------------------------------------------------
+    # -- yanıt yardımcıları ------------------------------------------------
 
-    def _json(self, veri, kod=200):
+    def _basliklar(self, ek=None):
+        for ad, deger in GUVENLIK_BASLIKLARI.items():
+            self.send_header(ad, deger)
+        for ad, deger in (ek or {}).items():
+            self.send_header(ad, deger)
+
+    def _json(self, veri, kod=200, ek=None):
         govde = json.dumps(veri, ensure_ascii=False).encode("utf-8")
         self.send_response(kod)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(govde)))
         self.send_header("Cache-Control", "no-store")
+        self._basliklar(ek)
         self.end_headers()
         self.wfile.write(govde)
 
     def _hata(self, mesaj, kod=400):
         self._json({"basarili": False, "hata": mesaj}, kod)
 
-    def _govdeyi_bosalt(self, uzunluk):
-        """Gönderilen gövdeyi okuyup atar.
+    def _icerik(self, icerik, tur, kod=200, onbellek="no-cache"):
+        self.send_response(kod)
+        self.send_header("Content-Type", tur)
+        self.send_header("Content-Length", str(len(icerik)))
+        self.send_header("Cache-Control", onbellek)
+        self._basliklar()
+        self.end_headers()
+        self.wfile.write(icerik)
 
-        Erken yanıt verip bağlantıyı kapatırsak istemci yanıtı göremeden
-        bağlantı hatası alır. Bu yüzden (makul sınır içindeyse) gövdeyi
-        belleğe almadan parça parça boşaltıyoruz.
-        """
+    def _sayfa(self, dosya_adi, kod=200):
+        try:
+            icerik = (self.server.site / dosya_adi).read_bytes()
+        except OSError:
+            self._hata("Sayfa dosyası eksik.", 500)
+            return
+        self._icerik(icerik, HTML, kod)
+
+    def _govdeyi_bosalt(self, uzunluk):
+        """Gönderilen gövdeyi okuyup atar (istemci yanıtı görebilsin)."""
         kalan = uzunluk
         while kalan > 0:
             parca = self.rfile.read(min(65536, kalan))
@@ -798,31 +1486,32 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                 break
             kalan -= len(parca)
 
-    def _anahtar_dogru(self):
-        """Dükkan programının gönderdiği anahtar doğru mu?
+    def _uzunluk(self):
+        try:
+            return int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return 0
 
-        Anahtar yalnız başlıkta taşınır; adrese/sorguya yazılmaz ki
-        sunucu kayıtlarına düşmesin. Karşılaştırma sabit sürelidir.
-        """
-        gelen = self.headers.get("X-Anahtar", "")
-        beklenen = str(self.server.ayarlar.get("gizli_anahtar") or "")
-        return bool(beklenen) and secrets.compare_digest(
-            gelen.encode("utf-8"), beklenen.encode("utf-8"))
-
-    def _yetki_kontrol(self):
-        if self._anahtar_dogru():
-            return True
-        self._hata("Anahtar geçersiz.", 401)
-        return False
+    def _json_govde(self, en_fazla=16384, json_zorunlu=True):
+        """Küçük JSON gövdesini okur. Hata: IstekHatasi."""
+        if json_zorunlu and "application/json" not in (
+                self.headers.get("Content-Type") or "").lower():
+            raise IstekHatasi("İstek JSON olmalı.", 415)
+        uzunluk = self._uzunluk()
+        if uzunluk <= 0 or uzunluk > en_fazla:
+            self.close_connection = True
+            raise IstekHatasi("İstek verisi geçersiz.")
+        try:
+            veri = json.loads(self.rfile.read(uzunluk).decode("utf-8"))
+        except Exception:
+            raise IstekHatasi("İstek verisi geçersiz.")
+        if not isinstance(veri, dict):
+            raise IstekHatasi("İstek verisi geçersiz.")
+        return veri
 
     def _istemci_ip(self):
-        """Müşterinin gerçek IP adresini verir.
-
-        Sunucu Caddy'nin arkasında çalıştığı için doğrudan bağlantı hep
-        127.0.0.1 görünür. Yerel bağlantıdan gelen isteklerde Caddy'nin
-        eklediği X-Forwarded-For başlığının SON değeri kullanılır (Caddy
-        istemcinin kendi gönderdiği değerin arkasına gerçek adresi ekler).
-        """
+        """Gerçek müşteri adresi (Caddy arkasında X-Forwarded-For'un SON
+        değeri; yalnız yerel bağlantılarda güvenilir)."""
         ip = self.client_address[0]
         if ip not in ("127.0.0.1", "::1"):
             return ip
@@ -833,137 +1522,463 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                 return aday
         return ip
 
-    # -- GET -------------------------------------------------------------
+    def _sayfa_url(self):
+        url = str(self.server.ayarlar.get("sayfa_url") or "").rstrip("/")
+        if url:
+            return url
+        host = re.sub(r"[^A-Za-z0-9.:\-\[\]]", "",
+                      self.headers.get("Host", "localhost"))
+        return "https://" + host
+
+    # -- kimlik: dükkan programı ------------------------------------------
+
+    def _program_dukkani(self):
+        """X-Anahtar başlığından dükkanı bulur; yoksa 401 yanıtı verir.
+
+        Anahtar yalnız başlıkta taşınır; adrese yazılmaz. Eski tek anahtar
+        (ayarlar.json gizli_anahtar) geçiş süresince varsayılan dükkandır.
+        """
+        gelen = self.headers.get("X-Anahtar", "")
+        ayarlar = self.server.ayarlar
+        eski = str(ayarlar.get("gizli_anahtar") or "")
+        dukkan = None
+        if gelen and ayarlar.get("eski_anahtar_gecerli") and eski and \
+                secrets.compare_digest(gelen.encode("utf-8"),
+                                       eski.encode("utf-8")):
+            dukkan = self.server.depo.varsayilan_dukkan()
+        elif gelen:
+            dukkan = self.server.depo.dukkan_anahtarla(gelen)
+        if not dukkan:
+            self._hata("Anahtar geçersiz.", 401)
+            return None
+        if dukkan["durum"] != "onayli":
+            self._json({"basarili": False, "durum": dukkan["durum"],
+                        "hata": DURUM_MESAJI.get(dukkan["durum"],
+                                                 "Dükkan etkin değil.")}, 403)
+            return None
+        return dukkan
+
+    # -- kimlik: oturum (panel, yönetim) ------------------------------------
+
+    def _cerez_jetonu(self):
+        cerez = SimpleCookie()
+        try:
+            cerez.load(self.headers.get("Cookie", ""))
+        except Exception:
+            return None
+        parca = cerez.get(OTURUM_CEREZI)
+        return parca.value if parca else None
+
+    def _oturum(self, tur, degistirir=False):
+        """Oturumu denetler; değiştiren isteklerde CSRF jetonu da ister."""
+        oturum = self.server.depo.oturum_bul(self._cerez_jetonu())
+        if not oturum or oturum["tur"] != tur:
+            self._hata("Oturum yok ya da süresi doldu. Yeniden giriş yapın.",
+                       401)
+            return None
+        if degistirir:
+            gelen = self.headers.get("X-CSRF", "")
+            if not gelen or not secrets.compare_digest(
+                    gelen.encode("utf-8"), oturum["csrf"].encode("utf-8")):
+                self._hata("Güvenlik jetonu geçersiz; sayfayı yenileyin.",
+                           403)
+                return None
+        return oturum
+
+    def _cerez_baslik(self, jeton, sure_saniye):
+        return {"Set-Cookie": (
+            f"{OTURUM_CEREZI}={jeton}; Path=/; Max-Age={sure_saniye}; "
+            "HttpOnly; Secure; SameSite=Lax")}
+
+    # -- yönlendirme ---------------------------------------------------------
 
     def do_GET(self):
         parcalar = urlsplit(self.path)
         yol = parcalar.path
+        try:
+            self._get(yol, parcalar.query)
+        except IstekHatasi as e:
+            self._hata(e.mesaj, e.kod)
+
+    def do_POST(self):
+        yol = urlsplit(self.path).path
+        try:
+            self._post(yol)
+        except IstekHatasi as e:
+            self._hata(e.mesaj, e.kod)
+
+    def do_PUT(self):
+        yol = urlsplit(self.path).path
+        try:
+            self._put(yol)
+        except IstekHatasi as e:
+            self._hata(e.mesaj, e.kod)
+
+    def do_DELETE(self):
+        """DELETE /api/is/<id> — işi ve dosyasını sunucudan siler."""
+        yol = urlsplit(self.path).path
+        if not yol.startswith("/api/is/"):
+            self._hata("Bulunamadı.", 404)
+            return
+        dukkan = self._program_dukkani()
+        if not dukkan:
+            return
+        is_id = yol[len("/api/is/"):]
+        if not IS_ID.fullmatch(is_id) or \
+                self.server.depo.is_sil(is_id, dukkan["id"]) is None:
+            self._hata("İş bulunamadı.", 404)
+            return
+        self._json({"basarili": True})
+
+    # -- GET -----------------------------------------------------------------
+
+    def _get(self, yol, sorgu):
+        depo = self.server.depo
         if yol == "/api/saglik":
             self._json({"durum": "tamam"})
             return
         if yol == "/api/isler":
-            if not self._yetki_kontrol():
+            dukkan = self._program_dukkani()
+            if not dukkan:
                 return
             durum = None
-            for parca in parcalar.query.split("&"):
+            for parca in sorgu.split("&"):
                 ad, _, deger = parca.partition("=")
                 if ad == "durum" and deger:
                     durum = deger
-            isler = self.server.depo.isleri_listele(durum)
-            self._json({"basarili": True, "isler": isler})
+            isler = depo.isleri_listele(durum, dukkan["id"])
+            self._json({"basarili": True,
+                        "isler": [program_is_ozeti(k) for k in isler]})
             return
-        # Yeni yol /api/is/<id>/dosya; eski /api/dosya/<id> de çalışır.
         if yol.startswith("/api/dosya/"):
-            dosya_id = yol[len("/api/dosya/"):]
-        elif yol.startswith("/api/is/") and yol.endswith("/dosya"):
-            dosya_id = yol[len("/api/is/"):-len("/dosya")]
-        else:
-            dosya_id = None
-        if dosya_id is not None:
-            if not self._yetki_kontrol():
-                return
-            is_id = dosya_id
-            if not re.fullmatch(r"[0-9a-f]{32}", is_id):
-                self._hata("İş bulunamadı.", 404)
-                return
-            kayit = self.server.depo.is_getir(is_id)
-            dosya = self.server.depo.dosya_yolu(is_id)
-            if not kayit or dosya is None:
-                self._hata("Dosya bulunamadı (silinmiş olabilir).", 404)
-                return
-            try:
-                boyut = dosya.stat().st_size
-                kaynak = open(dosya, "rb")
-            except OSError:
-                self._hata("Dosya okunamadı.", 500)
-                return
-            with kaynak:
-                self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(boyut))
-                self.send_header("X-Dosya-Adi",
-                                 quote(dosya_adi_temizle(kayit["dosya"])))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                try:
-                    shutil.copyfileobj(kaynak, self.wfile, 65536)
-                except OSError:
-                    pass  # istemci bağlantıyı kapatmış olabilir
+            self._dosya_gonder(yol[len("/api/dosya/"):])
             return
+        eslesme = re.fullmatch(r"/api/is/([^/]+)/dosya", yol)
+        if eslesme:
+            self._dosya_gonder(eslesme.group(1))
+            return
+        if yol == "/api/dukkan":
+            dukkan = self._program_dukkani()
+            if dukkan:
+                self._json({"basarili": True,
+                            "dukkan": self._program_dukkan_ozeti(dukkan)})
+            return
+        if yol == "/api/sayfa" or yol.startswith("/api/d/"):
+            dukkan = self._musteri_dukkani(yol, "")
+            if dukkan:
+                self._json({"basarili": True,
+                            "dukkan": dukkan_acik_bilgi(dukkan),
+                            "dosya_limiti_mb":
+                                self.server.ayarlar["dosya_limiti_mb"]})
+            return
+        if yol == "/api/panel":
+            self._panel_bilgi()
+            return
+        if yol == "/api/program/surum":
+            bilgi = self._program_paketi()
+            self._json({"basarili": True, "hazir": bool(bilgi),
+                        **({k: bilgi[k] for k in ("surum", "dosya", "sha256",
+                                                  "boyut", "tarih")}
+                           if bilgi else {})})
+            return
+        if yol == "/program/indir":
+            self._program_indir()
+            return
+        if yol == "/api/panel/qr.svg":
+            self._panel_qr()
+            return
+        if yol == "/api/yonetim/dukkanlar":
+            oturum = self._oturum("yonetici")
+            if oturum:
+                self._json({"basarili": True, "csrf": oturum["csrf"],
+                            "dukkanlar": [self._yonetim_ozeti(d) for d in
+                                          depo.dukkan_listele()]})
+            return
+        # -- sayfalar ve statik dosyalar --
+        if yol == "/":
+            self._sayfa("index.html" if self.server.ayarlar.get(
+                "ana_sayfa_varsayilan_dukkan") else "tanitim.html")
+            return
+        eslesme = re.fullmatch(r"/d/([A-Za-z0-9_\-]{8,40})/?", yol)
+        if eslesme:
+            dukkan = depo.dukkan_kodla(eslesme.group(1))
+            ok = dukkan and dukkan["durum"] == "onayli" \
+                and not dukkan["varsayilan"]
+            self._sayfa("index.html", 200 if ok else 404)
+            return
+        eslesme = re.fullmatch(
+            r"/vendor/pdfjs/((?:cmaps/|standard_fonts/|wasm/)?"
+            r"[A-Za-z0-9_][A-Za-z0-9_.\-]*)", yol)
+        if eslesme and ".." not in eslesme.group(1):
+            ad = eslesme.group(1)
+            tur = VENDOR_TURLERI.get(Path(ad).suffix.lower())
+            dosya = self.server.site / "vendor" / "pdfjs" / ad
+            if tur and dosya.is_file():
+                self._icerik(dosya.read_bytes(), tur,
+                             onbellek="public, max-age=86400")
+                return
         hedef = STATIK.get(yol)
         if not hedef:
             self._hata("Bulunamadı.", 404)
             return
-        dosya = self.server.site / hedef[0]
         try:
-            icerik = dosya.read_bytes()
+            icerik = (self.server.site / hedef[0]).read_bytes()
         except OSError:
             self._hata("Sayfa dosyası eksik.", 500)
             return
+        self._icerik(icerik, hedef[1])
+
+    def _dosya_gonder(self, is_id):
+        dukkan = self._program_dukkani()
+        if not dukkan:
+            return
+        if not IS_ID.fullmatch(is_id):
+            self._hata("İş bulunamadı.", 404)
+            return
+        kayit = self.server.depo.is_getir(is_id, dukkan["id"])
+        dosya = self.server.depo.dosya_yolu(is_id, dukkan["id"])
+        if not kayit or dosya is None:
+            self._hata("Dosya bulunamadı (silinmiş olabilir).", 404)
+            return
+        try:
+            boyut = dosya.stat().st_size
+            kaynak = open(dosya, "rb")
+        except OSError:
+            self._hata("Dosya okunamadı.", 500)
+            return
+        with kaynak:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(boyut))
+            # Başlıklar latin-1'dir; ad yüzde-kodlanır (unquote ile çözülür).
+            self.send_header("X-Dosya-Adi",
+                             quote(dosya_adi_temizle(kayit["dosya"])))
+            self.send_header("Cache-Control", "no-store")
+            self._basliklar()
+            self.end_headers()
+            try:
+                shutil.copyfileobj(kaynak, self.wfile, 65536)
+            except OSError:
+                pass  # istemci bağlantıyı kapatmış olabilir
+
+    def _musteri_dukkani(self, yol, sonek):
+        """/api/sayfa{sonek} → varsayılan; /api/d/<kod>{sonek} → o dükkan.
+
+        Onaylı olmayan (bekleyen, reddedilen, askıdaki) dükkan 404'tür.
+        """
+        depo = self.server.depo
+        if yol == "/api/sayfa" + sonek:
+            if not self.server.ayarlar.get("ana_sayfa_varsayilan_dukkan"):
+                self._hata("Bulunamadı.", 404)
+                return None
+            return depo.varsayilan_dukkan()
+        eslesme = re.fullmatch(r"/api/d/([A-Za-z0-9_\-]{8,40})"
+                               + re.escape(sonek), yol)
+        dukkan = depo.dukkan_kodla(eslesme.group(1)) if eslesme else None
+        if not dukkan or dukkan["durum"] != "onayli" or dukkan["varsayilan"]:
+            self._hata("Bu dükkan sayfası etkin değil.", 404)
+            return None
+        return dukkan
+
+    def _program_dukkan_ozeti(self, dukkan):
+        return {
+            "ad": dukkan["ad"],
+            "kod": dukkan["kod"],
+            "sayfa": self._dukkan_sayfa_adresi(dukkan),
+            "acik": dukkan["acik"],
+            "duyuru": dukkan["duyuru"],
+            "hizmetler": dukkan["hizmetler"],
+            "fiyatlar": dukkan["fiyatlar"],
+            "fiyat_zamani": dukkan["fiyat_zamani"],
+        }
+
+    def _dukkan_sayfa_adresi(self, dukkan):
+        if dukkan["varsayilan"]:
+            return self._sayfa_url() + "/"
+        return f"{self._sayfa_url()}/d/{dukkan['kod']}"
+
+    def _panel_bilgi(self):
+        oturum = self._oturum("dukkan")
+        if not oturum:
+            return
+        depo = self.server.depo
+        d = depo.dukkan_getir(oturum["sahip_id"])
+        onayli = d["durum"] == "onayli"
+        self._json({
+            "basarili": True,
+            "csrf": oturum["csrf"],
+            "dukkan": {
+                "ad": d["ad"], "eposta": d["eposta"],
+                "telefon": d["telefon"], "adres": d["adres"],
+                "durum": d["durum"], "acik": d["acik"],
+                "duyuru": d["duyuru"], "hizmetler": d["hizmetler"],
+                "fiyatlar": d["fiyatlar"], "fiyat_zamani": d["fiyat_zamani"],
+                "anahtar_var": d["anahtar_var"],
+                "sayfa": self._dukkan_sayfa_adresi(d) if onayli else None,
+            },
+            "cihazlar": depo.cihazlar(d["id"]),
+            "bugun_is": depo.bugun_is_sayisi(d["id"]),
+            "bekleyen_is": len(depo.isleri_listele(None, d["id"])),
+        })
+
+    def _panel_qr(self):
+        oturum = self._oturum("dukkan")
+        if not oturum:
+            return
+        d = self.server.depo.dukkan_getir(oturum["sahip_id"])
+        if d["durum"] != "onayli":
+            self._hata("Dükkan onaylanmadan QR verilmez.", 403)
+            return
+        svg = qrkod.qr_svg(self._dukkan_sayfa_adresi(d)).encode("utf-8")
         self.send_response(200)
-        self.send_header("Content-Type", hedef[1])
-        self.send_header("Content-Length", str(len(icerik)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Type", "image/svg+xml")
+        self.send_header("Content-Length", str(len(svg)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Disposition",
+                         'inline; filename="copyg-qr.svg"')
+        self._basliklar()
         self.end_headers()
-        self.wfile.write(icerik)
+        self.wfile.write(svg)
 
-    # -- POST ------------------------------------------------------------
+    @staticmethod
+    def _yonetim_ozeti(d):
+        return {k: d[k] for k in (
+            "id", "ad", "eposta", "telefon", "adres", "durum", "olusturma",
+            "acik", "varsayilan", "bugun_is", "bekleyen_is", "anahtar_var")}
 
-    def do_POST(self):
-        yol = urlsplit(self.path).path
-        # Yeni yol /api/is/<id>/durum; eski /api/durum/<id> de çalışır.
+    # -- POST ----------------------------------------------------------------
+
+    def _post(self, yol):
         if yol.startswith("/api/durum/"):
             self._durum_guncelle(yol[len("/api/durum/"):])
             return
-        if yol.startswith("/api/is/") and yol.endswith("/durum"):
-            self._durum_guncelle(yol[len("/api/is/"):-len("/durum")])
+        eslesme = re.fullmatch(r"/api/is/([^/]+)/durum", yol)
+        if eslesme:
+            self._durum_guncelle(eslesme.group(1))
             return
-        if yol != "/api/yukle":
-            self._hata("Bulunamadı.", 404)
+        if yol == "/api/yukle" or (yol.startswith("/api/d/")
+                                   and yol.endswith("/yukle")):
+            self._yukle(yol)
+            return
+        if yol == "/api/hesap/kayit":
+            self._kayit()
+            return
+        if yol == "/api/hesap/giris":
+            self._giris()
+            return
+        if yol == "/api/hesap/cikis":
+            self.server.depo.oturum_kapat(self._cerez_jetonu())
+            self._json({"basarili": True}, ek=self._cerez_baslik("", 0))
+            return
+        if yol == "/api/panel/anahtar":
+            oturum = self._oturum("dukkan", degistirir=True)
+            if not oturum:
+                return
+            d = self.server.depo.dukkan_getir(oturum["sahip_id"])
+            if d["durum"] != "onayli":
+                self._hata("Dükkan onaylanmadan anahtar verilmez.", 403)
+                return
+            anahtar = self.server.depo.anahtar_yenile(d["id"], "Panel")
+            self._json({"basarili": True, "anahtar": anahtar})
+            return
+        eslesme = re.fullmatch(r"/api/panel/cihaz/(\d+)/kes", yol)
+        if eslesme:
+            oturum = self._oturum("dukkan", degistirir=True)
+            if not oturum:
+                return
+            if not self.server.depo.cihaz_sil(oturum["sahip_id"],
+                                              int(eslesme.group(1))):
+                self._hata("Cihaz bulunamadı.", 404)
+                return
+            self._json({"basarili": True})
+            return
+        if yol == "/api/program/giris":
+            self._program_giris()
+            return
+        if yol == "/api/program/cikis":
+            gelen = self.headers.get("X-Anahtar", "")
+            if not gelen or not self.server.depo.anahtar_sil(gelen):
+                self._hata("Anahtar geçersiz.", 401)
+                return
+            self._json({"basarili": True})
+            return
+        eslesme = re.fullmatch(
+            r"/api/yonetim/dukkan/(\d+)/(onayla|reddet|askiya)", yol)
+        if eslesme:
+            if not self._oturum("yonetici", degistirir=True):
+                return
+            durum = {"onayla": "onayli", "reddet": "reddedildi",
+                     "askiya": "askida"}[eslesme.group(2)]
+            d = self.server.depo.dukkan_getir(int(eslesme.group(1)))
+            if not d:
+                self._hata("Dükkan bulunamadı.", 404)
+                return
+            if d["varsayilan"]:
+                self._hata("Varsayılan dükkan buradan değiştirilmez.", 400)
+                return
+            self.server.depo.dukkan_durum_ayarla(d["id"], durum)
+            self._json({"basarili": True, "durum": durum})
+            return
+        self._hata("Bulunamadı.", 404)
+
+    def _yukle(self, yol):
+        dukkan = self._musteri_dukkani(yol, "/yukle") if yol != "/api/yukle" \
+            else self.server.depo.varsayilan_dukkan()
+        if not dukkan:
+            self.close_connection = True
+            return
+        uzunluk = self._uzunluk()
+        ayarlar = self.server.ayarlar
+        ust = ayarlar["dosya_limiti_mb"] * 1024 * 1024 + 1024 * 1024
+
+        def reddet(mesaj, kod):
+            # İstemci yanıtı görebilsin diye gövdeyi (sınırlı ölçüde) boşalt.
+            self.close_connection = True
+            if 0 < uzunluk <= ust * 3:
+                self._govdeyi_bosalt(uzunluk)
+            self._hata(mesaj, kod)
+
+        if not dukkan["acik"]:
+            reddet("Dükkan şu an kapalı; dosya alınmıyor.", 409)
             return
         ip = self._istemci_ip()
         if not self.server.hiz.izin_var(ip, time.monotonic()):
-            self._hata("Çok fazla gönderim yapıldı. Biraz sonra tekrar "
-                       "deneyin ya da dosyayı görevliye verin.", 429)
+            reddet("Çok fazla gönderim yapıldı. Biraz sonra tekrar deneyin "
+                   "ya da dosyayı görevliye verin.", 429)
             return
-        try:
-            uzunluk = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            uzunluk = 0
-        ust = (self.server.ayarlar["dosya_limiti_mb"] * 1024 * 1024
-               + 1024 * 1024)
+        if not self.server.dukkan_hiz.izin_var(dukkan["id"],
+                                               time.monotonic()):
+            reddet("Bu dükkana çok fazla gönderim yapıldı. Biraz sonra "
+                   "tekrar deneyin.", 429)
+            return
         if uzunluk <= 0:
             self._hata("Boş gönderim.")
             return
         if uzunluk > ust:
-            # İstemci yanıtı görebilsin diye gövdeyi (sınırlı ölçüde) boşalt.
-            self.close_connection = True
-            if uzunluk <= ust * 3:
-                self._govdeyi_bosalt(uzunluk)
-            self._hata(f"Gönderim çok büyük (en çok "
-                       f"{self.server.ayarlar['dosya_limiti_mb']} MB).", 413)
+            reddet(f"Gönderim çok büyük (en çok "
+                   f"{ayarlar['dosya_limiti_mb']} MB).", 413)
             return
-        # Depoda yer var mı? (Kötü niyetli yüklemeler diski doldurmasın.)
-        depo_limiti = int(self.server.ayarlar.get(
-            "toplam_depolama_limiti_mb") or 0)
-        if (depo_limiti and self.server.depo.toplam_boyut() + uzunluk
+        depo = self.server.depo
+        depo_limiti = int(ayarlar.get("toplam_depolama_limiti_mb") or 0)
+        dukkan_limiti = int(ayarlar.get("dukkan_depolama_limiti_mb") or 0)
+        if (depo_limiti and depo.toplam_boyut() + uzunluk
                 > depo_limiti * 1024 * 1024):
-            self.close_connection = True
-            if uzunluk <= ust * 3:
-                self._govdeyi_bosalt(uzunluk)
-            self._hata("Sunucu deposu şu an dolu; dosyanızı görevliye verin.",
-                       507)
+            reddet("Sunucu deposu şu an dolu; dosyanızı görevliye verin.",
+                   507)
             return
-        # Gövde artık parça parça okunup diske yazılır; belleğe alınmaz.
-        gecici_klasor = self.server.depo.yeni_gecici_klasor()
+        if (dukkan_limiti and depo.toplam_boyut(dukkan["id"]) + uzunluk
+                > dukkan_limiti * 1024 * 1024):
+            reddet("Dükkanın deposu şu an dolu; dosyanızı görevliye verin.",
+                   507)
+            return
+        # Gövde parça parça okunup diske yazılır; belleğe alınmaz.
+        gecici_klasor = depo.yeni_gecici_klasor()
         try:
             alanlar, dosyalar = multipart_akitar(
                 self.rfile, uzunluk, self.headers.get("Content-Type", ""),
-                gecici_klasor,
-                self.server.ayarlar["dosya_limiti_mb"] * 1024 * 1024)
+                gecici_klasor, ayarlar["dosya_limiti_mb"] * 1024 * 1024)
             sira, isler, zip_atlanan = yuklemeyi_isle(
-                self.server.depo, alanlar, dosyalar, self.server.ayarlar,
-                gecici_klasor)
+                depo, alanlar, dosyalar, ayarlar, gecici_klasor, dukkan)
         except IstekHatasi as e:
             self._hata(e.mesaj, e.kod)
             return
@@ -979,60 +1994,231 @@ class IstekIsleyici(BaseHTTPRequestHandler):
             "basarili": True,
             "sira": sira,
             "isler": [{"id": i["id"], "dosya": i["dosya"],
-                       "boyut": i["boyut"], "kaynak": i["kaynak"]}
+                       "boyut": i["boyut"], "kaynak": i["kaynak"],
+                       "sayfa_tahmini": i["sayfa_tahmini"],
+                       "tahmini_fiyat": i["tahmini_fiyat"]}
                       for i in isler],
             "atlanan": zip_atlanan,
         })
 
     def _durum_guncelle(self, is_id):
-        """POST /api/durum/<id> — işin durumunu değiştirir (dükkan programı)."""
-        if not self._yetki_kontrol():
+        """İşin durumunu değiştirir (dükkan programı)."""
+        dukkan = self._program_dukkani()
+        if not dukkan:
             return
-        if not re.fullmatch(r"[0-9a-f]{32}", is_id):
+        if not IS_ID.fullmatch(is_id):
             self._hata("İş bulunamadı.", 404)
             return
         try:
-            uzunluk = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            uzunluk = 0
-        if uzunluk <= 0 or uzunluk > 4096:
+            veri = self._json_govde(4096, json_zorunlu=False)
+        except IstekHatasi:
             self._hata("Durum verisi geçersiz.")
             return
-        govde = self.rfile.read(uzunluk)
-        try:
-            veri = json.loads(govde.decode("utf-8"))
-        except Exception:
-            self._hata("Durum verisi geçersiz.")
-            return
-        durum = veri.get("durum") if isinstance(veri, dict) else None
+        durum = veri.get("durum")
         if durum not in ("bekliyor", "basildi", "iptal"):
             self._hata("Bilinmeyen durum.")
             return
-        kayit = self.server.depo.durum_guncelle(is_id, durum)
+        kayit = self.server.depo.durum_guncelle(is_id, durum, dukkan["id"])
         if kayit is None:
             self._hata("İş bulunamadı.", 404)
             return
-        self._json({"basarili": True, "is": kayit})
+        self._json({"basarili": True, "is": program_is_ozeti(kayit)})
 
-    # -- DELETE ----------------------------------------------------------
+    def _kayit(self):
+        ip = self._istemci_ip()
+        veri = self._json_govde(8192)
+        if not self.server.kayit_hiz.izin_var(ip, time.monotonic()):
+            raise IstekHatasi("Çok fazla kayıt denemesi; sonra deneyin.", 429)
 
-    def do_DELETE(self):
-        """DELETE /api/is/<id> — işi ve dosyasını sunucudan siler."""
-        yol = urlsplit(self.path).path
-        if not yol.startswith("/api/is/"):
-            self._hata("Bulunamadı.", 404)
+        def metin(ad, en_az, en_cok):
+            deger = veri.get(ad)
+            deger = " ".join(deger.split()) if isinstance(deger, str) else ""
+            if not en_az <= len(deger) <= en_cok:
+                raise IstekHatasi(f"Geçersiz alan: {ad}")
+            return deger
+        ad = metin("ad", 2, 80)
+        eposta = metin("eposta", 5, 120).lower()
+        telefon = metin("telefon", 5, 30)
+        adres = metin("adres", 5, 300)
+        sifre = veri.get("sifre")
+        if not EPOSTA.fullmatch(eposta):
+            raise IstekHatasi("Geçersiz alan: eposta")
+        if not TELEFON.fullmatch(telefon):
+            raise IstekHatasi("Geçersiz alan: telefon")
+        if not isinstance(sifre, str) or not 10 <= len(sifre) <= 200:
+            raise IstekHatasi("Şifre en az 10 karakter olmalı.")
+        dukkan_id = self.server.depo.dukkan_kaydet(ad, eposta, sifre,
+                                                   telefon, adres)
+        jeton, _ = self.server.depo.oturum_ac("dukkan", dukkan_id)
+        self._json({"basarili": True, "yonlendir": "/panel"},
+                   ek=self._cerez_baslik(
+                       jeton, self.server.ayarlar["oturum_saati"] * 3600))
+
+    def _program_giris(self):
+        """Dükkan programı e-posta + şifreyle girer; dükkan onaylıysa bu
+        cihaza özel yeni anahtar alır (anahtar yalnız bu yanıtta görünür)."""
+        veri = self._json_govde(4096, json_zorunlu=False)
+        eposta = str(veri.get("eposta") or "").strip().lower()[:120]
+        sifre = veri.get("sifre")
+        sifre = sifre if isinstance(sifre, str) else ""
+        cihaz = veri.get("cihaz")
+        cihaz = " ".join(cihaz.split())[:60] if isinstance(cihaz, str) else ""
+        anahtarlar = ("ip:" + self._istemci_ip(), "e:" + eposta)
+        sinir = self.server.giris
+        if sinir.engelli(*anahtarlar):
+            raise IstekHatasi("Çok fazla hatalı deneme. 15 dakika sonra "
+                              "tekrar deneyin.", 429)
+        depo = self.server.depo
+        bilgi = depo.dukkan_giris_bilgisi(eposta)
+        if not sifre_dogrula(sifre[:200],
+                             bilgi["sifre_ozet"] if bilgi else None):
+            sinir.basarisiz(*anahtarlar)
+            raise IstekHatasi("E-posta ya da şifre yanlış.", 401)
+        d = depo.dukkan_getir(bilgi["id"])
+        if d["durum"] != "onayli":
+            self._json({"basarili": False, "durum": d["durum"],
+                        "hata": DURUM_MESAJI.get(d["durum"],
+                                                 "Dükkan etkin değil.")}, 403)
             return
-        if not self._yetki_kontrol():
+        anahtar = depo.anahtar_yenile(d["id"], cihaz or "Program")
+        self._json({"basarili": True, "anahtar": anahtar,
+                    "dukkan": self._program_dukkan_ozeti(d)})
+
+    # -- program paketi (indirme sayfası) ----------------------------------
+
+    def _program_paketi(self):
+        """program/surum.json + zip. Yoksa None ("yakında")."""
+        klasor = KOK / str(self.server.ayarlar.get("program_klasoru")
+                           or "program")
+        try:
+            bilgi = json.loads((klasor / "surum.json").read_text(
+                encoding="utf-8"))
+            dosya = str(bilgi["dosya"])
+            surum = str(bilgi["surum"])[:40]
+        except Exception:
+            return None
+        if not re.fullmatch(r"[A-Za-z0-9_.\-]{1,100}\.zip", dosya):
+            return None
+        yol = klasor / dosya
+        try:
+            durum = yol.stat()
+        except OSError:
+            return None
+        onbellek = getattr(self.server, "_paket_onbellek", None)
+        anahtar = (str(yol), durum.st_size, durum.st_mtime_ns)
+        if not onbellek or onbellek[0] != anahtar:
+            ozet = hashlib.sha256()
+            with open(yol, "rb") as f:
+                for parca in iter(lambda: f.read(1 << 20), b""):
+                    ozet.update(parca)
+            onbellek = (anahtar, ozet.hexdigest())
+            self.server._paket_onbellek = onbellek
+        return {"surum": surum, "dosya": dosya, "yol": yol,
+                "sha256": onbellek[1], "boyut": durum.st_size,
+                "tarih": datetime.fromtimestamp(durum.st_mtime).date()
+                .isoformat()}
+
+    def _program_indir(self):
+        bilgi = self._program_paketi()
+        if not bilgi:
+            self._hata("Program paketi henüz yüklenmedi.", 404)
             return
-        is_id = yol[len("/api/is/"):]
-        if not re.fullmatch(r"[0-9a-f]{32}", is_id):
-            self._hata("İş bulunamadı.", 404)
+        with open(bilgi["yol"], "rb") as kaynak:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(bilgi["boyut"]))
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="{bilgi["dosya"]}"')
+            self.send_header("Cache-Control", "no-cache")
+            self._basliklar()
+            self.end_headers()
+            try:
+                shutil.copyfileobj(kaynak, self.wfile, 65536)
+            except OSError:
+                pass
+
+    def _giris(self):
+        veri = self._json_govde(4096)
+        eposta = str(veri.get("eposta") or "").strip().lower()[:120]
+        sifre = veri.get("sifre")
+        sifre = sifre if isinstance(sifre, str) else ""
+        ip = self._istemci_ip()
+        sinir = self.server.giris
+        anahtarlar = ("ip:" + ip, "e:" + eposta)
+        if sinir.engelli(*anahtarlar):
+            raise IstekHatasi("Çok fazla hatalı deneme. 15 dakika sonra "
+                              "tekrar deneyin.", 429)
+        depo = self.server.depo
+        tur, bilgi = "yonetici", depo.yonetici_giris_bilgisi(eposta)
+        if not bilgi:
+            tur, bilgi = "dukkan", depo.dukkan_giris_bilgisi(eposta)
+        if not sifre_dogrula(sifre[:200],
+                             bilgi["sifre_ozet"] if bilgi else None):
+            sinir.basarisiz(*anahtarlar)
+            raise IstekHatasi("E-posta ya da şifre yanlış.", 401)
+        jeton, _ = depo.oturum_ac(tur, bilgi["id"])
+        self._json({"basarili": True, "tur": tur,
+                    "yonlendir": "/yonetim" if tur == "yonetici"
+                    else "/panel"},
+                   ek=self._cerez_baslik(
+                       jeton, self.server.ayarlar["oturum_saati"] * 3600))
+
+    # -- PUT -----------------------------------------------------------------
+
+    def _put(self, yol):
+        depo = self.server.depo
+        if yol == "/api/dukkan/fiyatlar":
+            dukkan = self._program_dukkani()
+            if not dukkan:
+                return
+            fiyatlar = fiyatlari_dogrula(self._json_govde(
+                16384, json_zorunlu=False))
+            d = depo.fiyat_kaydet(dukkan["id"], fiyatlar)
+            self._json({"basarili": True,
+                        "dukkan": self._program_dukkan_ozeti(d)})
             return
-        kayit = self.server.depo.is_sil(is_id)
-        if kayit is None:
-            self._hata("İş bulunamadı.", 404)
+        if yol == "/api/dukkan/hizmetler":
+            dukkan = self._program_dukkani()
+            if not dukkan:
+                return
+            d = self._durum_yaz(dukkan["id"], self._json_govde(
+                8192, json_zorunlu=False))
+            self._json({"basarili": True,
+                        "dukkan": self._program_dukkan_ozeti(d)})
             return
-        self._json({"basarili": True})
+        if yol == "/api/panel/durum":
+            oturum = self._oturum("dukkan", degistirir=True)
+            if not oturum:
+                return
+            veri = self._json_govde(8192)
+            d = self._durum_yaz(oturum["sahip_id"], veri)
+            self._json({"basarili": True, "acik": d["acik"],
+                        "duyuru": d["duyuru"], "hizmetler": d["hizmetler"]})
+            return
+        self._hata("Bulunamadı.", 404)
+
+    def _durum_yaz(self, dukkan_id, veri):
+        """Açık/kapalı, duyuru ve hizmetleri doğrulayıp yazar (panel ve
+        program aynı kuralı kullanır)."""
+        acik = veri.get("acik")
+        if acik is not None and not isinstance(acik, bool):
+            raise IstekHatasi("acik true/false olmalı.")
+        duyuru = veri.get("duyuru")
+        if duyuru is not None:
+            if not isinstance(duyuru, str):
+                raise IstekHatasi("duyuru metin olmalı.")
+            duyuru = " ".join(duyuru.split())
+            if len(duyuru) > 200:
+                raise IstekHatasi("Duyuru en çok 200 karakter.")
+        hizmetler = veri.get("hizmetler")
+        if hizmetler is not None:
+            if not isinstance(hizmetler, dict) or any(
+                    k not in HIZMETLER or not isinstance(v, bool)
+                    for k, v in hizmetler.items()):
+                raise IstekHatasi("hizmetler yalnız şu anahtarları alır "
+                                  "(true/false): " + ", ".join(HIZMETLER))
+        return self.server.depo.dukkan_guncelle(dukkan_id, acik, duyuru,
+                                                hizmetler)
 
 
 def sunucu_baslat(ayarlar=None):
@@ -1042,11 +2228,33 @@ def sunucu_baslat(ayarlar=None):
                             depo, ayarlar)
 
 
+def yonetici_ekle_komutu(ayarlar):
+    """Komut satırından yönetici açar/şifresini değiştirir. Şifre ekrana
+    yazılmaz ve hiçbir yere kaydedilmez (yalnız scrypt özeti)."""
+    eposta = input("Yönetici e-postası: ").strip().lower()
+    if not EPOSTA.fullmatch(eposta):
+        raise SystemExit("Geçersiz e-posta.")
+    sifre = getpass.getpass("Şifre (en az 12 karakter): ")
+    if len(sifre) < 12 or sifre != getpass.getpass("Şifre (tekrar): "):
+        raise SystemExit("Şifre kısa ya da iki giriş uyuşmuyor.")
+    try:
+        Depo(ayarlar).yonetici_ekle(eposta, sifre)
+    except IstekHatasi as e:
+        raise SystemExit(e.mesaj)
+    print("Yönetici hesabı hazır.")
+
+
 def main():
     ayarlar = ayarlari_yukle()
+    if len(sys.argv) > 1:
+        if sys.argv[1] == "yonetici-ekle":
+            yonetici_ekle_komutu(ayarlar)
+            return
+        raise SystemExit("Bilinmeyen komut. Kullanım: sunucu.py "
+                         "[yonetici-ekle]")
     sunucu = sunucu_baslat(ayarlar)
     adres = f"http://{ayarlar['dinleme_adresi']}:{ayarlar['port']}"
-    print("Fotokopi yükleme sunucusu çalışıyor.")
+    print("Fotokopi yükleme sunucusu çalışıyor (sürüm 4).")
     print(f"Adres: {adres}")
     print("Kapatmak için Ctrl+C.")
     try:

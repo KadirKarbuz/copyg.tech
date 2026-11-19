@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="tr" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ef">
+  <title>Panel</title>
+  <link rel="icon" href="/simge.svg">
+  <link rel="stylesheet" href="/stil.css">
+</head>
+<body data-baslik="panel">
+  <header class="ust">
+    <div class="marka">
+      <img src="/simge.svg" alt="">
+      <div class="marka-yazi"><h1 id="dukkan-adi">copyg</h1><small data-i18n="panel"></small></div>
+    </div>
+    <label class="dil-kutu"><span class="gorsel-gizli" data-i18n="dil_sec"></span><select id="dil" aria-label="Dil"></select></label>
+  </header>
+  <main>
+    <p id="yukleniyor" class="soluk" data-i18n="yukleniyor"></p>
+
+    <section id="onay-durumu" class="bilgi uyari" hidden>
+      <strong id="onay-baslik"></strong><span id="onay-aciklama"></span>
+    </section>
+
+    <div id="onayli" hidden>
+      <div class="istatistik">
+        <div><strong id="bugun-is">0</strong><span data-i18n="bugun_is"></span></div>
+        <div><strong id="bekleyen-is">0</strong><span data-i18n="bekleyen_is"></span></div>
+      </div>
+
+      <section class="kart">
+        <h2 data-i18n="durum"></h2>
+        <div class="buyuk-anahtar" role="group">
+          <button type="button" id="ac" class="acik" data-i18n="acik"></button>
+          <button type="button" id="kapa" class="kapali" data-i18n="kapali"></button>
+        </div>
+        <div class="alan">
+          <label for="duyuru" data-i18n="duyuru"></label>
+          <div class="anahtar-kutu">
+            <input id="duyuru" maxlength="200">
+            <button type="button" id="duyuru-kaydet" class="dugme kucuk" data-i18n="kaydet"></button>
+          </div>
+          <small data-i18n="duyuru_ipucu"></small>
+        </div>
+      </section>
+
+      <section class="kart">
+        <h2 data-i18n="hizmetler_baslik"></h2>
+        <p class="soluk" data-i18n="hizmetler_aciklama"></p>
+        <div id="hizmetler"></div>
+      </section>
+
+      <section class="kart" id="qr-kart">
+        <h2 data-i18n="qr"></h2>
+        <p class="soluk" data-i18n="qr_aciklama"></p>
+        <div class="qr-alan">
+          <img id="qr" alt="QR">
+          <div class="qr-ad" id="qr-ad"></div>
+          <div class="anahtar-kutu"><input id="baglanti" readonly aria-label="URL">
+            <button type="button" id="baglanti-kopyala" class="dugme kucuk ikincil" data-i18n="kopyala"></button></div>
+          <div class="dugme-sira">
+            <a id="qr-indir" class="dugme kucuk ikincil" download="copyg-qr.svg" data-i18n="indir"></a>
+            <button type="button" id="qr-yazdir" class="dugme kucuk" data-i18n="yazdir"></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="kart">
+        <h2 data-i18n="fiyatlar"></h2>
+        <p class="soluk" data-i18n="fiyat_programdan"></p>
+        <p id="fiyat-yok" class="bilgi uyari" data-i18n="fiyat_yok" hidden></p>
+        <table class="tablo" id="fiyat-tablo" hidden><tbody></tbody></table>
+        <p class="soluk" id="fiyat-zamani"></p>
+      </section>
+
+      <section class="kart">
+        <h2 data-i18n="anahtar"></h2>
+        <p class="soluk" data-i18n="anahtar_aciklama"></p>
+        <p id="anahtar-durum"></p>
+        <div id="anahtar-yeni" class="bilgi tamam" hidden>
+          <span data-i18n="anahtar_yeni"></span>
+          <div class="anahtar-kutu"><code id="anahtar-deger"></code>
+            <button type="button" id="anahtar-kopyala" class="dugme kucuk ikincil" data-i18n="kopyala"></button></div>
+        </div>
+        <button type="button" id="anahtar-uret" class="dugme ikincil tam" data-i18n="anahtar_olustur"></button>
+        <h2 class="ara-baslik" data-i18n="cihazlar"></h2>
+        <div id="cihazlar"></div>
+        <p class="soluk"><a href="/program" data-i18n="program_indir"></a></p>
+      </section>
+    </div>
+
+    <p class="alt-not"><button type="button" id="cikis" class="dugme kucuk ikincil" data-i18n="cikis"></button></p>
+  </main>
+  <script src="/diller.js"></script>
+  <script src="/ortak.js"></script>
+  <script src="/panel.js"></script>
+</body>
+</html>

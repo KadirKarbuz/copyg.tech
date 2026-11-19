@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="tr" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ef">
+  <title>Programı indir</title>
+  <link rel="icon" href="/simge.svg">
+  <link rel="stylesheet" href="/stil.css">
+</head>
+<body data-baslik="program_baslik">
+  <header class="ust">
+    <a class="marka" href="/program"><img src="/simge.svg" alt=""><div class="marka-yazi"><h1>copyg</h1><small data-i18n="program_baslik"></small></div></a>
+    <label class="dil-kutu"><span class="gorsel-gizli" data-i18n="dil_sec"></span><select id="dil" aria-label="Dil"></select></label>
+  </header>
+  <main>
+    <section class="kart">
+      <h2 data-i18n="program_baslik"></h2>
+      <p class="soluk" data-i18n="program_aciklama"></p>
+      <p id="yakinda" class="bilgi" data-i18n="program_yakinda" hidden></p>
+      <div id="paket" hidden>
+        <table class="tablo"><tbody>
+          <tr><td data-i18n="surum"></td><td id="p-surum"></td></tr>
+          <tr><td data-i18n="tarih"></td><td id="p-tarih"></td></tr>
+          <tr><td data-i18n="boyut"></td><td id="p-boyut"></td></tr>
+        </tbody></table>
+        <p class="soluk">SHA-256</p>
+        <p class="ozet-kod" id="p-sha"></p>
+        <a id="p-indir" class="dugme buyuk tam" href="/program/indir" data-i18n="indir"></a>
+      </div>
+    </section>
+    <section class="kart">
+      <h2 data-i18n="windows_uyari_baslik"></h2>
+      <p data-i18n="windows_uyari"></p>
+      <p class="soluk" data-i18n="program_giris_not"></p>
+    </section>
+    <p class="alt-not"><a href="/kayit" data-i18n="hesap_yok"></a></p>
+  </main>
+  <script src="/diller.js"></script>
+  <script src="/ortak.js"></script>
+  <script src="/program.js"></script>
+</body>
+</html>

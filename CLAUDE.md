@@ -19,4 +19,8 @@
 4. **Programı açılmaz ya da yarım halde bırakacaksan** bunu "Şu anki durum"a
    açıkça yaz.
 
+5. **Depo:** işe başlamadan `git pull`, bitince commit + `git push`. Canlı
+   sunucuya kurulum depodaki koddan yapılır. Gizli değerler depoya girmez.
+   Sunucu testleri: `python -m unittest sunucu.test_sunucu sunucu.test_dukkan`.
+
 Kuralların tamamı `PROJE_HARITASI.md` dosyasının başındadır.

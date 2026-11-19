@@ -1,296 +1,490 @@
-// Müşteri sayfası. Bütün yazılar diller.js'ten gelir.
+// Müşteri sayfası: dosya seç → önizle ve ayarla → fiyatı gör → gönder →
+// sıra numarası. Bütün yazılar diller.js'ten gelir.
 (function () {
   "use strict";
+  const { t, api, para, el } = ORTAK;
 
   const DESTEKLENEN = new Set([
     ".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff",
-    ".doc", ".docx", ".ppt", ".pptx", ".zip"
+    ".doc", ".docx", ".ppt", ".pptx", ".zip",
   ]);
+  const RESIM = new Set([".jpg", ".jpeg", ".png", ".tif", ".tiff"]);
+  const KUCUK_GENISLIK = 120;      // resim dosyalarının tarama genişliği
+  const KUCUK_RESIM_SINIRI = 60;   // en çok bu kadar küçük resim gösterilir
+  const TARAMA_SINIRI = 500;       // bundan uzun belgede renk taranmaz
 
-  const $ = (secici) => document.querySelector(secici);
-  const dilKutusu = $("#dil");
-  const girdi = $("#dosya-girdisi");
-  const liste = $("#liste");
-  const gonderDugmesi = $("#gonder");
-  const durum = $("#durum");
-  const sonuc = $("#sonuc");
+  const $ = (s) => document.querySelector(s);
+  const eslesme = location.pathname.match(/^\/d\/([A-Za-z0-9_-]{8,40})\/?$/);
+  const KOD = eslesme ? eslesme[1] : null;
+  const BILGI_YOLU = KOD ? `/api/d/${KOD}` : "/api/sayfa";
+  const YUKLE_YOLU = KOD ? `/api/d/${KOD}/yukle` : "/api/yukle";
 
-  let secilenler = [];   // {dosya, ayar:{renk,baski,kagit,kopya}, hata}
-  let dil = "tr";
+  let dukkan = null;
+  let secilenler = [];
+  let sayac = 0;
+  let gonderiliyor = false;
 
-  // ---------------------------------------------------------------- dil
-  function t(anahtar) {
-    const sozluk = DILLER[dil] || DILLER.tr;
-    return sozluk[anahtar] || DILLER.tr[anahtar] || anahtar;
-  }
-
-  function diliUygula(kod) {
-    dil = DILLER[kod] ? kod : "tr";
-    const sozluk = DILLER[dil];
-    document.documentElement.lang = dil;
-    document.documentElement.dir = sozluk.yon;
-    document.title = sozluk.baslik;
-    document.querySelectorAll("[data-i18n]").forEach((el) => {
-      el.textContent = t(el.dataset.i18n);
-    });
-    dilKutusu.value = dil;
-    kartlariCiz();
-    if (!sonuc.hidden) sonuc.querySelector(".sonuc-baslik").textContent = t("sira");
-  }
-
-  function diliSec() {
-    const tarayici = (navigator.languages && navigator.languages[0]) ||
-                     navigator.language || "tr";
-    const kok = tarayici.toLowerCase().slice(0, 2);
-    return DILLER[kok] ? kok : "tr";
-  }
-
-  // --------------------------------------------------------- yardımcılar
+  // ------------------------------------------------------------ yardımcı
   function uzanti(ad) {
-    const nokta = ad.lastIndexOf(".");
-    return nokta >= 0 ? ad.slice(nokta).toLowerCase() : "";
+    const n = ad.lastIndexOf(".");
+    return n >= 0 ? ad.slice(n).toLowerCase() : "";
   }
-
   function boyutYaz(bayt) {
     if (bayt >= 1024 * 1024) {
-      return (bayt / (1024 * 1024)).toFixed(1).replace(".", dil === "tr" ? "," : ".") + " MB";
+      return (bayt / 1048576).toLocaleString(ORTAK.dil(), { maximumFractionDigits: 1 }) + " MB";
     }
     return Math.max(1, Math.round(bayt / 1024)) + " KB";
   }
-
+  function turBul(ad) {
+    const u = uzanti(ad);
+    if (!DESTEKLENEN.has(u)) return "yok";
+    if (u === ".pdf") return "pdf";
+    if (RESIM.has(u)) return "resim";
+    if (u === ".zip") return "zip";
+    return "ofis";
+  }
+  function hizmetAcik(deger) {
+    return !dukkan || dukkan.hizmetler[deger] !== false;
+  }
+  function ilkAcik(liste) {
+    return liste.find(hizmetAcik) || liste[0];
+  }
   function durumYaz(metin, tur) {
-    durum.textContent = metin || "";
-    durum.className = "durum" + (tur ? " " + tur : "");
+    const d = $("#durum");
+    d.hidden = !metin;
+    d.textContent = metin || "";
+    d.className = "durum" + (tur ? " " + tur : "");
+  }
+  function tuvaldenUrl(tuval) {
+    return new Promise((coz) => {
+      if (tuval.toBlob) {
+        tuval.toBlob((b) => coz(b ? URL.createObjectURL(b) : tuval.toDataURL()), "image/jpeg", 0.8);
+      } else coz(tuval.toDataURL("image/jpeg", 0.8));
+    });
   }
 
-  // ------------------------------------------------------------- kartlar
-  function dosyaEkle(dosyaListesi) {
-    for (const dosya of dosyaListesi) {
-      const hata = DESTEKLENEN.has(uzanti(dosya.name)) ? "" : t("desteklenmiyor");
-      secilenler.push({
-        dosya,
-        hata,
-        ayar: { renk: "sb", baski: "tek", kagit: "A4", kopya: 1 }
-      });
+  // ------------------------------------------------------------- pdf.js
+  const PDFJS = "/vendor/pdfjs/";
+  let pdfjsSozu = null;
+  function pdfjsYukle() {
+    if (!pdfjsSozu) {
+      pdfjsSozu = import(PDFJS + "pdf.min.mjs").then((m) => {
+        m.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.mjs";
+        return m;
+      }).catch(() => null);
     }
-    kartlariCiz();
+    return pdfjsSozu;
   }
 
-  function gecerliVar() {
-    return secilenler.some((s) => !s.hata);
+  // genislik verilmezse program gibi 72 dpi × RENK_OLCEGI ölçekte çizer.
+  async function sayfaCiz(belge, no, genislik) {
+    const sayfa = await belge.getPage(no);
+    const vp1 = sayfa.getViewport({ scale: 1 });
+    const vp = sayfa.getViewport({ scale: genislik ? genislik / vp1.width : FIYAT.RENK_OLCEGI });
+    const tuval = document.createElement("canvas");
+    tuval.width = Math.max(1, Math.ceil(vp.width));
+    tuval.height = Math.max(1, Math.ceil(vp.height));
+    const ctx = tuval.getContext("2d", { willReadFrequently: true });
+    // canvasContext verilince pdf.js ana iş parçacığında çizer; piksel
+    // okumak (renk taraması) için bu gerekir.
+    await sayfa.render({ canvasContext: ctx, viewport: vp }).promise;
+    sayfa.cleanup();
+    return { tuval, ctx };
   }
 
-  function kartlariCiz() {
-    liste.innerHTML = "";
-    secilenler.forEach((kayit, sira) => {
-      const kart = document.createElement("article");
-      kart.className = "kart";
-
-      const ust = document.createElement("div");
-      ust.className = "kart-ust";
-
-      const ad = document.createElement("span");
-      ad.className = "kart-ad";
-      ad.textContent = kayit.dosya.name;
-
-      const boyut = document.createElement("span");
-      boyut.className = "kart-boyut";
-      boyut.textContent = boyutYaz(kayit.dosya.size);
-
-      const kaldir = document.createElement("button");
-      kaldir.type = "button";
-      kaldir.className = "kaldir";
-      kaldir.textContent = t("kaldir");
-      kaldir.addEventListener("click", () => {
-        secilenler.splice(sira, 1);
-        kartlariCiz();
-      });
-
-      ust.append(ad, boyut, kaldir);
-      kart.append(ust);
-
-      if (kayit.hata) {
-        const p = document.createElement("p");
-        p.className = "kart-hata";
-        p.textContent = kayit.hata;
-        kart.append(p);
-      } else {
-        kart.append(
-          ayarGrubu("renk", "renk", kayit.ayar, [
-            ["sb", "sb"], ["renkli", "renkli"]
-          ]),
-          ayarGrubu("yuz", "baski", kayit.ayar, [
-            ["tek", "tek"], ["cift", "cift"]
-          ]),
-          ayarGrubu("kagit", "kagit", kayit.ayar, [
-            ["A4", "A4"], ["A3", "A3"]
-          ]),
-          kopyaGrubu(kayit.ayar)
-        );
+  async function pdfTara(s) {
+    const pdfjs = await pdfjsYukle();
+    if (!pdfjs) { s.tarama = "yok"; return bitir(s); }
+    try {
+      const veri = new Uint8Array(await s.dosya.arrayBuffer());
+      const belge = await pdfjs.getDocument({
+        data: veri, isEvalSupported: false, enableScripting: false,
+        cMapUrl: PDFJS + "cmaps/", cMapPacked: true,
+        standardFontDataUrl: PDFJS + "standard_fonts/", wasmUrl: PDFJS + "wasm/",
+      }).promise;
+      s.pdf = belge;
+      s.sayfa = belge.numPages;
+      s.renkli = [];
+      const enCok = Math.min(belge.numPages, TARAMA_SINIRI);
+      s.ilerleme = 0;
+      kartGuncelle(s);
+      for (let i = 1; i <= enCok; i++) {
+        if (s.kaldirildi) return;
+        const { tuval, ctx } = await sayfaCiz(belge, i);
+        const renkli = FIYAT.pikselRenkliMi(ctx.getImageData(0, 0, tuval.width, tuval.height).data);
+        if (renkli) s.renkli.push(i);
+        if (i <= KUCUK_RESIM_SINIRI) s.kucukler.push({ url: await tuvaldenUrl(tuval), renkli, no: i });
+        s.ilerleme = i;
+        if (i % 3 === 0 || i === enCok) kartGuncelle(s);
       }
-      liste.append(kart);
-    });
-    gonderDugmesi.disabled = !gecerliVar();
+      if (belge.numPages > enCok) s.renkli = null;
+      s.tarama = "bitti";
+    } catch (e) {
+      s.sayfa = null;
+      s.renkli = null;
+      s.tarama = "yok";
+      if (e && e.name === "PasswordException") s.hata = t("sifreli");
+    }
+    bitir(s);
   }
 
-  function ayarGrubu(baslikAnahtari, alan, ayar, secenekler) {
-    const kutu = document.createElement("div");
-    kutu.className = "ayar";
-    const baslik = document.createElement("div");
-    baslik.className = "ayar-baslik";
-    baslik.textContent = t(baslikAnahtari);
-    const satir = document.createElement("div");
-    satir.className = "secenekler";
-    satir.setAttribute("role", "group");
-    for (const [deger, anahtar] of secenekler) {
-      const dugme = document.createElement("button");
-      dugme.type = "button";
-      dugme.className = "secenek";
-      dugme.textContent = t(anahtar);
-      dugme.setAttribute("aria-pressed", String(ayar[alan] === deger));
-      dugme.addEventListener("click", () => {
-        ayar[alan] = deger;
-        satir.querySelectorAll(".secenek").forEach((b) => {
-          b.setAttribute("aria-pressed", String(b === dugme));
-        });
-      });
-      satir.append(dugme);
+  async function resimTara(s) {
+    s.sayfa = 1;
+    try {
+      const bmp = await createImageBitmap(s.dosya);
+      const olcek = Math.min(1, KUCUK_GENISLIK / bmp.width);
+      const tuval = document.createElement("canvas");
+      tuval.width = Math.max(1, Math.round(bmp.width * olcek));
+      tuval.height = Math.max(1, Math.round(bmp.height * olcek));
+      const ctx = tuval.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, tuval.width, tuval.height);
+      ctx.drawImage(bmp, 0, 0, tuval.width, tuval.height);
+      if (bmp.close) bmp.close();
+      const renkli = FIYAT.pikselRenkliMi(ctx.getImageData(0, 0, tuval.width, tuval.height).data);
+      s.renkli = renkli ? [1] : [];
+      s.kucukler.push({ url: URL.createObjectURL(s.dosya), renkli, no: 1 });
+    } catch (e) {
+      s.renkli = null;   // ör. TIFF: tarayıcı açamaz; renk bilinmez
     }
-    kutu.append(baslik, satir);
+    s.tarama = "bitti";
+    bitir(s);
+  }
+
+  function bitir(s) {
+    if (s.kaldirildi) return;
+    kartGuncelle(s);
+    toplamGuncelle();
+  }
+
+  // ------------------------------------------------------------ dosyalar
+  function dosyaEkle(liste) {
+    for (const dosya of liste) {
+      const tur = turBul(dosya.name);
+      const s = {
+        no: ++sayac, dosya, tur,
+        hata: tur === "yok" ? t("desteklenmiyor") :
+              (dukkan && dosya.size > dukkan.limitMb * 1048576 ? t("buyuk") : ""),
+        ayar: {
+          renk: ilkAcik(["sb", "renkli"]),
+          baski: ilkAcik(["tek", "cift"]),
+          kagit: ilkAcik(["A4", "A3"]),
+          kopya: 1,
+        },
+        sayfa: null, renkli: null, kucukler: [], pdf: null,
+        tarama: (tur === "pdf" || tur === "resim") ? "suruyor" : "yok",
+        ilerleme: 0,
+      };
+      secilenler.push(s);
+      $("#liste").appendChild(kartOlustur(s));
+      if (s.hata) s.tarama = "yok";
+      else if (tur === "pdf") pdfTara(s);
+      else if (tur === "resim") resimTara(s);
+    }
+    toplamGuncelle();
+  }
+
+  function dosyaKaldir(s) {
+    s.kaldirildi = true;
+    s.kucukler.forEach((k) => { if (k.url.startsWith("blob:")) URL.revokeObjectURL(k.url); });
+    if (s.pdf) s.pdf.destroy();
+    secilenler = secilenler.filter((x) => x !== s);
+    s.kart.remove();
+    toplamGuncelle();
+  }
+
+  // --------------------------------------------------------------- kart
+  function bolumlu(s, alan, secenekler) {
+    const kutu = el("div", { class: "bolumlu", role: "group", "aria-label": t(alan === "renk" ? "renk" : alan === "baski" ? "yuz" : "kagit") });
+    secenekler.forEach((deger) => {
+      const acik = hizmetAcik(deger);
+      const dugme = el("button", {
+        type: "button", "aria-pressed": String(s.ayar[alan] === deger), disabled: !acik,
+        onclick: () => {
+          s.ayar[alan] = deger;
+          kutu.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === dugme)));
+          fiyatGuncelle(s);
+          toplamGuncelle();
+        },
+      }, deger === "A4" || deger === "A3" ? deger : t(deger));
+      if (!acik) dugme.appendChild(el("small", { text: t("hizmet_yok") }));
+      kutu.appendChild(dugme);
+    });
     return kutu;
   }
 
-  function kopyaGrubu(ayar) {
-    const kutu = document.createElement("div");
-    kutu.className = "ayar";
-    const baslik = document.createElement("div");
-    baslik.className = "ayar-baslik";
-    baslik.textContent = t("kopya");
-
-    const grup = document.createElement("div");
-    grup.className = "kopya";
-    const eksi = document.createElement("button");
-    eksi.type = "button";
-    eksi.textContent = "−";
-    eksi.setAttribute("aria-label", "-");
-    const deger = document.createElement("output");
-    const arti = document.createElement("button");
-    arti.type = "button";
-    arti.textContent = "+";
-    arti.setAttribute("aria-label", "+");
-
-    function yaz() {
-      deger.textContent = String(ayar.kopya);
-      eksi.disabled = ayar.kopya <= 1;
-      arti.disabled = ayar.kopya >= 999;
-    }
-    eksi.addEventListener("click", () => {
-      ayar.kopya = Math.max(1, ayar.kopya - 1);
-      yaz();
+  function kopyaSecici(s) {
+    const girdi = el("input", {
+      type: "number", min: "1", max: "999", inputmode: "numeric", value: String(s.ayar.kopya),
+      "aria-label": t("kopya"),
     });
-    arti.addEventListener("click", () => {
-      ayar.kopya = Math.min(999, ayar.kopya + 1);
-      yaz();
-    });
-    yaz();
-    grup.append(eksi, deger, arti);
-    kutu.append(baslik, grup);
-    return kutu;
+    const ayarla = (n) => {
+      s.ayar.kopya = Math.min(999, Math.max(1, parseInt(n, 10) || 1));
+      girdi.value = String(s.ayar.kopya);
+      fiyatGuncelle(s);
+      toplamGuncelle();
+    };
+    girdi.addEventListener("change", () => ayarla(girdi.value));
+    return el("div", { class: "sayac" },
+      el("button", { type: "button", "aria-label": t("azalt"), onclick: () => ayarla(s.ayar.kopya - 1) }, "−"),
+      girdi,
+      el("button", { type: "button", "aria-label": t("artir"), onclick: () => ayarla(s.ayar.kopya + 1) }, "+"));
   }
 
-  // ------------------------------------------------------------ gönderim
-  async function gonder() {
-    if (!gecerliVar()) {
-      durumYaz(t("bos"), "hata");
+  function satir(etiket, icerik) {
+    return el("div", { class: "ayar-satir" }, el("span", { class: "ayar-etiket", text: etiket }), icerik);
+  }
+
+  function kartOlustur(s) {
+    const kart = el("article", { class: "kart dosya-kart" });
+    s.kart = kart;
+    s.parca = {
+      alt: el("div", { class: "dosya-alt" }),
+      kucukler: el("div", { class: "kucukresimler", hidden: true }),
+      hata: el("p", { class: "bilgi hata dosya-hata", hidden: true }),
+      fiyat: el("strong"),
+      fiyatEtiket: el("span"),
+    };
+    const etiket = uzanti(s.dosya.name).slice(1, 5).toUpperCase() || "?";
+    kart.append(
+      el("div", { class: "dosya-ust" },
+        el("div", { class: "dosya-simge", "aria-hidden": "true", text: etiket }),
+        el("div", { class: "dosya-bilgi" },
+          el("div", { class: "dosya-ad", text: s.dosya.name }), s.parca.alt),
+        el("button", { type: "button", class: "kaldir", "aria-label": t("kaldir"), onclick: () => dosyaKaldir(s) }, "×")),
+      s.parca.kucukler, s.parca.hata);
+    if (!s.hata) {
+      kart.append(
+        el("div", { class: "ayarlar" },
+          satir(t("renk"), bolumlu(s, "renk", ["sb", "renkli"])),
+          satir(t("yuz"), bolumlu(s, "baski", ["tek", "cift"])),
+          satir(t("kagit"), bolumlu(s, "kagit", ["A4", "A3"])),
+          satir(t("kopya"), kopyaSecici(s))),
+        el("div", { class: "dosya-fiyat" }, s.parca.fiyatEtiket, s.parca.fiyat));
+    }
+    kartGuncelle(s);
+    return kart;
+  }
+
+  function altYazi(s) {
+    const parcalar = [boyutYaz(s.dosya.size)];
+    if (s.tarama === "suruyor") {
+      parcalar.push(s.sayfa ? t("taraniyor", { i: s.ilerleme, n: s.sayfa }) : t("yukleniyor"));
+    } else if (s.sayfa) {
+      parcalar.push(t("sayfa_n", { n: s.sayfa }));
+      if (s.renkli && s.renkli.length) parcalar.push(t("renkli_n", { n: s.renkli.length }));
+    } else if (!s.hata) {
+      parcalar.push(t(s.tur === "zip" ? "zip_not" : "sayfa_bilinmiyor"));
+    }
+    return parcalar.join(" · ");
+  }
+
+  function kartGuncelle(s) {
+    if (!s.kart) return;
+    s.parca.alt.textContent = altYazi(s);
+    s.parca.hata.hidden = !s.hata;
+    s.parca.hata.textContent = s.hata || "";
+    if (s.hata && s.kart.querySelector(".ayarlar")) {
+      s.kart.querySelector(".ayarlar").remove();
+      s.kart.querySelector(".dosya-fiyat").remove();
+    }
+    const kutu = s.parca.kucukler;
+    const var_olan = kutu.querySelectorAll(".kucukresim").length;
+    s.kucukler.slice(var_olan).forEach((k) => {
+      kutu.appendChild(el("button", {
+        type: "button", class: "kucukresim" + (k.renkli ? " renkli" : ""),
+        "aria-label": t("buyut") + " " + k.no, onclick: () => buyut(s, k.no),
+      }, el("img", { src: k.url, alt: "", loading: "lazy" }), el("span", { text: String(k.no) })));
+    });
+    const fazla = kutu.querySelector(".daha-fazla");
+    if (s.tarama === "bitti" && s.sayfa > s.kucukler.length && s.kucukler.length && !fazla) {
+      kutu.appendChild(el("span", { class: "daha-fazla", text: "+" + (s.sayfa - s.kucukler.length) }));
+    }
+    kutu.hidden = s.kucukler.length === 0;
+    fiyatGuncelle(s);
+    gonderDurumu();
+  }
+
+  function dosyaFiyati(s) {
+    return FIYAT.fiyatHesapla(dukkan && dukkan.fiyatlar, s.sayfa, s.renkli,
+      s.ayar.renk, s.ayar.baski, s.ayar.kopya, s.ayar.kagit);
+  }
+
+  function fiyatGuncelle(s) {
+    if (s.hata || !s.parca.fiyat.isConnected) return;
+    s.parca.fiyatEtiket.textContent = t("tahmini");
+    let metin;
+    if (s.tarama === "suruyor") metin = "…";
+    else {
+      const f = dosyaFiyati(s);
+      metin = f === null ? t("fiyat_dukkanda") : para(f);
+    }
+    s.parca.fiyat.textContent = metin;
+  }
+
+  // -------------------------------------------------------------- toplam
+  function gecerliler() { return secilenler.filter((s) => !s.hata); }
+
+  function toplamGuncelle() {
+    const liste = gecerliler();
+    $("#alt-cubuk").hidden = secilenler.length === 0;
+    adim(secilenler.length ? 2 : 1);
+    let toplam = 0, bilinmeyen = 0;
+    liste.forEach((s) => {
+      const f = dosyaFiyati(s);
+      if (f === null) bilinmeyen++; else toplam += f;
+    });
+    toplam = Math.round(toplam * 100) / 100;
+    $("#toplam-tutar").textContent = liste.length && bilinmeyen < liste.length ? para(toplam) : "—";
+    $("#toplam-not").textContent = bilinmeyen ? t("kesin_not") + " " + t("toplam_eksik") : t("kesin_not");
+    gonderDurumu();
+  }
+
+  function gonderDurumu() {
+    const dugme = $("#gonder");
+    const taraniyor = gecerliler().some((s) => s.tarama === "suruyor");
+    dugme.disabled = gonderiliyor || taraniyor || gecerliler().length === 0;
+    dugme.textContent = gonderiliyor ? t("gonderiliyor") : taraniyor ? t("taraniyor_kisa") : t("gonder");
+  }
+
+  function adim(n) {
+    [1, 2, 3].forEach((i) => $("#adim-" + i).classList.toggle("etkin", i === n));
+  }
+
+  // -------------------------------------------------------------- gönder
+  function gonder() {
+    const liste = gecerliler();
+    if (!liste.length) { durumYaz(t("bos"), "hata"); return; }
+    gonderiliyor = true;
+    gonderDurumu();
+    durumYaz("");
+    const form = new FormData();
+    liste.forEach((s) => form.append("dosya", s.dosya, s.dosya.name));
+    form.append("ayarlar", JSON.stringify(liste.map((s) => ({
+      renk: s.ayar.renk, baski: s.ayar.baski, kagit: s.ayar.kagit, kopya: s.ayar.kopya,
+      sayfa: s.sayfa, renkli_sayfalar: s.renkli,
+    }))));
+    const xhr = new XMLHttpRequest();
+    const cubuk = $("#ilerleme");
+    cubuk.hidden = false;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) cubuk.firstElementChild.style.width = Math.round(e.loaded / e.total * 100) + "%";
+    };
+    xhr.onload = () => {
+      let veri = {};
+      try { veri = JSON.parse(xhr.responseText); } catch (e) { /* boş */ }
+      gonderiliyor = false;
+      cubuk.hidden = true;
+      cubuk.firstElementChild.style.width = "0";
+      if (xhr.status === 200 && veri.basarili) sonucGoster(veri, liste);
+      else { durumYaz(veri.hata || t("hata"), "hata"); gonderDurumu(); }
+    };
+    xhr.onerror = () => {
+      gonderiliyor = false;
+      cubuk.hidden = true;
+      durumYaz(t("hata"), "hata");
+      gonderDurumu();
+    };
+    xhr.open("POST", YUKLE_YOLU);
+    xhr.send(form);
+  }
+
+  function sonucGoster(veri, liste) {
+    $("#akis").hidden = true;
+    $("#alt-cubuk").hidden = true;
+    $("#sonuc").hidden = false;
+    $("#sira-numarasi").textContent = veri.sira;
+    adim(3);
+    const kutu = $("#sonuc-liste");
+    kutu.textContent = "";
+    (veri.isler || []).forEach((i) => {
+      const fiyat = i.tahmini_fiyat === null || i.tahmini_fiyat === undefined ? "" : " — " + para(i.tahmini_fiyat);
+      kutu.appendChild(el("div", { text: "• " + i.dosya + fiyat }));
+    });
+    if (veri.atlanan && veri.atlanan.length) {
+      kutu.appendChild(el("p", { text: t("atlanan") + " " + veri.atlanan.join(", ") }));
+    }
+    liste.forEach(dosyaKaldir);
+    window.scrollTo(0, 0);
+  }
+
+  function sifirla() {
+    secilenler.slice().forEach(dosyaKaldir);
+    $("#sonuc").hidden = true;
+    $("#akis").hidden = false;
+    durumYaz("");
+    toplamGuncelle();
+  }
+
+  // ------------------------------------------------------------ büyütme
+  let buyutulen = null;
+  async function buyut(s, no) {
+    buyutulen = { s, no };
+    const pencere = $("#buyutme");
+    const govde = $("#buyutme-govde");
+    $("#buyutme-baslik").textContent = no + " / " + (s.sayfa || 1);
+    $("#onceki").disabled = no <= 1;
+    $("#sonraki").disabled = no >= (s.sayfa || 1);
+    if (!pencere.open) pencere.showModal();
+    govde.textContent = "…";
+    if (s.tur === "resim") {
+      govde.textContent = "";
+      govde.appendChild(el("img", { src: s.kucukler[0].url, alt: s.dosya.name }));
       return;
     }
-    const govde = new FormData();
-    const ayarlar = [];
-    for (const kayit of secilenler) {
-      if (kayit.hata) continue;
-      govde.append("dosya", kayit.dosya, kayit.dosya.name);
-      ayarlar.push(kayit.ayar);
-    }
-    govde.append("ayarlar", JSON.stringify(ayarlar));
-
-    gonderDugmesi.disabled = true;
-    gonderDugmesi.textContent = t("gonderiliyor");
-    durumYaz("");
     try {
-      const cevap = await fetch("/api/yukle", { method: "POST", body: govde });
-      let veri = {};
-      try { veri = await cevap.json(); } catch (e) { veri = {}; }
-      if (!cevap.ok || !veri.basarili) {
-        durumYaz(veri.hata || t("hata"), "hata");
-        return;
-      }
-      sonucGoster(veri);
+      const genislik = Math.min(1600, Math.round(Math.min(window.innerWidth, 900) * (window.devicePixelRatio || 1)));
+      const { tuval } = await sayfaCiz(s.pdf, no, genislik);
+      if (!buyutulen || buyutulen.no !== no) return;
+      govde.textContent = "";
+      govde.appendChild(tuval);
     } catch (e) {
-      durumYaz(t("hata"), "hata");
-    } finally {
-      gonderDugmesi.disabled = !gecerliVar();
-      gonderDugmesi.textContent = t("gonder");
+      govde.textContent = t("onizleme_yok");
     }
   }
 
-  function sonucGoster(veri) {
-    secilenler = [];
-    kartlariCiz();
-    liste.innerHTML = "";
-    $("#sira-numarasi").textContent = String(veri.sira);
-
-    const kutu = $("#sonuc-liste");
-    kutu.innerHTML = "";
-    const ul = document.createElement("ul");
-    for (const is of veri.isler || []) {
-      const li = document.createElement("li");
-      li.textContent = is.dosya;
-      ul.append(li);
+  // ------------------------------------------------------------ başlangıç
+  async function dukkaniYukle() {
+    const { kod, veri } = await api(BILGI_YOLU);
+    $("#yukleniyor").hidden = true;
+    if (kod !== 200 || !veri.basarili) {
+      $("#sayfa-yok").hidden = false;
+      return;
     }
-    if (ul.children.length) kutu.append(ul);
-    if (veri.atlanan && veri.atlanan.length) {
-      const p = document.createElement("p");
-      p.className = "atlanan";
-      p.textContent = t("atlanan") + " " + veri.atlanan.join("; ");
-      kutu.append(p);
+    dukkan = veri.dukkan;
+    dukkan.limitMb = veri.dosya_limiti_mb || 50;
+    const baslik = $("#dukkan-adi");
+    baslik.removeAttribute("data-i18n");
+    baslik.textContent = dukkan.ad;
+    document.body.dataset.dukkan = dukkan.ad;
+    if (dukkan.duyuru) {
+      $("#duyuru").hidden = false;
+      $("#duyuru").textContent = dukkan.duyuru;
     }
-    sonuc.hidden = false;
-    durumYaz("");
-    sonuc.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!dukkan.acik) { $("#kapali").hidden = false; return; }
+    $("#akis").hidden = false;
   }
 
-  // --------------------------------------------------------------- olaylar
-  $("#dosya-sec").addEventListener("click", () => girdi.click());
-  girdi.addEventListener("change", () => {
-    dosyaEkle(girdi.files);
-    girdi.value = "";
-    durumYaz("");
+  ORTAK.dilDegisince(() => {
+    if (dukkan) document.title = dukkan.ad + " — " + t("baslik");
+    // Kartlar yeni dilde yeniden çizilir (küçük resimler korunur).
+    const liste = $("#liste");
+    liste.textContent = "";
+    secilenler.forEach((s) => liste.appendChild(kartOlustur(s)));
+    toplamGuncelle();
   });
 
-  const secimAlani = $("#secim-alani");
-  ["dragenter", "dragover"].forEach((olay) => {
-    secimAlani.addEventListener(olay, (e) => {
-      e.preventDefault();
-      secimAlani.classList.add("uzerinde");
-    });
+  $("#dosya-sec").addEventListener("click", () => $("#dosya-girdisi").click());
+  $("#dosya-girdisi").addEventListener("change", (e) => {
+    dosyaEkle(Array.from(e.target.files || []));
+    e.target.value = "";
   });
-  ["dragleave", "drop"].forEach((olay) => {
-    secimAlani.addEventListener(olay, (e) => {
-      e.preventDefault();
-      secimAlani.classList.remove("uzerinde");
-    });
-  });
-  secimAlani.addEventListener("drop", (e) => {
-    if (e.dataTransfer && e.dataTransfer.files) dosyaEkle(e.dataTransfer.files);
-  });
+  $("#gonder").addEventListener("click", gonder);
+  $("#yeni").addEventListener("click", sifirla);
+  $("#kapat-buyutme").addEventListener("click", () => { buyutulen = null; $("#buyutme").close(); });
+  $("#onceki").addEventListener("click", () => buyutulen && buyut(buyutulen.s, buyutulen.no - 1));
+  $("#sonraki").addEventListener("click", () => buyutulen && buyut(buyutulen.s, buyutulen.no + 1));
 
-  gonderDugmesi.addEventListener("click", gonder);
-  dilKutusu.addEventListener("change", () => diliUygula(dilKutusu.value));
-  $("#yeni").addEventListener("click", () => {
-    sonuc.hidden = true;
-    durumYaz("");
-    girdi.click();
-  });
-
-  diliUygula(diliSec());
+  ORTAK.basla();
+  dukkaniYukle();
 })();

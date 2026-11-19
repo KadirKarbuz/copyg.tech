@@ -1,0 +1,19 @@
+# Gizli ayarlar: ayarlar.ornek.json'dan kopyalanır, depoya girmez
+ayarlar.json
+# Sunucu verisi (müşteri dosyaları, veritabanı)
+veri/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+# Programı indir paketi (canlıda ayrıca yüklenir)
+program/*.zip
+program/surum.json
+# Yedekler ve günlükler
+*.tgz
+*.tar.gz
+*.bak
+*.aktarildi
+*.log
+__pycache__/
+*.pyc

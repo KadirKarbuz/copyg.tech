@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="tr" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ef">
+  <title>Yönetim</title>
+  <link rel="icon" href="/simge.svg">
+  <link rel="stylesheet" href="/stil.css">
+</head>
+<body data-baslik="yonetim">
+  <header class="ust">
+    <div class="marka"><img src="/simge.svg" alt=""><div class="marka-yazi"><h1>copyg</h1><small data-i18n="yonetim"></small></div></div>
+    <label class="dil-kutu"><span class="gorsel-gizli" data-i18n="dil_sec"></span><select id="dil" aria-label="Dil"></select></label>
+  </header>
+  <main class="genis">
+    <div class="istatistik">
+      <div><strong id="say-bekleyen">0</strong><span data-i18n="bekleyenler"></span></div>
+      <div><strong id="say-bugun">0</strong><span data-i18n="bugun_is"></span></div>
+    </div>
+    <div class="sekmeler" role="group">
+      <button type="button" id="sekme-bekleyen" aria-pressed="true" data-i18n="bekleyenler"></button>
+      <button type="button" id="sekme-tum" aria-pressed="false" data-i18n="tum_dukkanlar"></button>
+    </div>
+    <p id="durum" class="bilgi hata" role="alert" hidden></p>
+    <div id="liste"></div>
+    <p class="alt-not"><button type="button" id="cikis" class="dugme kucuk ikincil" data-i18n="cikis"></button></p>
+  </main>
+  <script src="/diller.js"></script>
+  <script src="/ortak.js"></script>
+  <script src="/yonetim.js"></script>
+</body>
+</html>

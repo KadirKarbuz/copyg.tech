@@ -2,86 +2,105 @@
 <html lang="tr" dir="ltr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1c4f8a">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f3ef">
   <title>Fotokopi Gönder</title>
-  <link rel="stylesheet" href="stil.css">
+  <link rel="icon" href="/simge.svg">
+  <link rel="stylesheet" href="/stil.css">
 </head>
 <body>
   <header class="ust">
-    <h1 data-i18n="baslik">Fotokopi Gönder</h1>
+    <div class="marka">
+      <img src="/simge.svg" alt="">
+      <div class="marka-yazi">
+        <h1 id="dukkan-adi" data-i18n="baslik">Fotokopi Gönder</h1>
+        <small id="dukkan-alt" data-i18n="altbaslik"></small>
+      </div>
+    </div>
     <label class="dil-kutu">
       <span class="gorsel-gizli" data-i18n="dil_sec">Dil</span>
-      <select id="dil" aria-label="Dil">
-        <option value="tr">Türkçe</option>
-        <option value="en">English</option>
-        <option value="ru">Русский</option>
-        <option value="fa">فارسی</option>
-        <option value="ar">العربية</option>
-      </select>
+      <select id="dil" aria-label="Dil"></select>
     </label>
   </header>
 
   <main>
-    <p class="altbaslik" data-i18n="altbaslik"></p>
+    <p id="yukleniyor" class="soluk" data-i18n="yukleniyor"></p>
 
-    <section class="rehber" aria-label="Nasıl yapılır">
-      <div class="rehber-adim">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <rect x="17" y="4" width="30" height="52" rx="6"></rect>
-          <rect x="23" y="12" width="18" height="26" rx="2" class="ic"></rect>
-          <circle cx="32" cy="48" r="3" class="ic"></circle>
-        </svg>
-        <span data-i18n="adim1"></span>
-      </div>
-      <div class="rehber-adim">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <rect x="8" y="10" width="48" height="40" rx="4"></rect>
-          <circle cx="20" cy="24" r="3" class="ic"></circle>
-          <circle cx="32" cy="24" r="3" class="ic"></circle>
-          <circle cx="44" cy="24" r="3" class="ic"></circle>
-          <rect x="16" y="36" width="32" height="5" rx="2" class="ic"></rect>
-        </svg>
-        <span data-i18n="adim2"></span>
-      </div>
-      <div class="rehber-adim">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <rect x="12" y="20" width="40" height="30" rx="4"></rect>
-          <rect x="22" y="8" width="20" height="16" rx="2" class="ic"></rect>
-          <rect x="20" y="36" width="24" height="6" rx="2" class="ic"></rect>
-        </svg>
-        <span data-i18n="adim3"></span>
-      </div>
+    <section id="sayfa-yok" class="bilgi hata" hidden>
+      <strong data-i18n="sayfa_yok"></strong>
+      <span data-i18n="sayfa_yok_aciklama"></span>
     </section>
 
-    <section id="secim-alani" class="secim-alani">
-      <input type="file" id="dosya-girdisi" multiple
-             accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.doc,.docx,.ppt,.pptx,.zip">
-      <button type="button" id="dosya-sec" class="buyuk-dugme"
-              data-i18n="dosya_sec">Dosya Seç</button>
-      <p class="ipucu" data-i18n="dosya_ipucu"></p>
+    <section id="kapali" class="bilgi uyari" hidden>
+      <strong data-i18n="dukkan_kapali"></strong>
+      <span data-i18n="kapali_aciklama"></span>
     </section>
 
-    <section id="liste" class="liste" aria-live="polite"></section>
+    <p id="duyuru" class="bilgi" hidden></p>
 
-    <button type="button" id="gonder" class="buyuk-dugme gonder" disabled
-            data-i18n="gonder">Gönder</button>
-    <p id="durum" class="durum" role="alert"></p>
+    <div id="akis" hidden>
+      <ol class="adimlar" aria-hidden="true">
+        <li id="adim-1" class="etkin" data-i18n="adim1"></li>
+        <li id="adim-2" data-i18n="adim2"></li>
+        <li id="adim-3" data-i18n="adim3"></li>
+      </ol>
 
-    <p class="gizlilik" data-i18n="gizlilik">Dosyanız dükkana ulaşınca sunucudan silinir; yalnızca baskı için kullanılır.</p>
-    <p class="yardim" data-i18n="yardim">Yapamazsanız dosyanızı görevliye verin.</p>
+      <section class="secim">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 30v6a4 4 0 0 0 4 4h12a4 4 0 0 0 4-4v-6"/><path d="M24 30V8"/><path d="M16 16l8-8 8 8"/></svg>
+        <input type="file" id="dosya-girdisi" multiple
+               accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.doc,.docx,.ppt,.pptx,.zip">
+        <button type="button" id="dosya-sec" class="dugme buyuk"
+                data-i18n="dosya_sec">Dosya Seç</button>
+        <span class="soluk" data-i18n="dosya_ipucu"></span>
+      </section>
 
-    <section id="sonuc" class="sonuc" role="status" hidden>
-      <p class="sonuc-baslik" data-i18n="sira">Sıra numaranız</p>
+      <section id="liste" aria-live="polite"></section>
+    </div>
+
+    <section id="sonuc" class="kart sonuc" role="status" hidden>
+      <div class="tik" aria-hidden="true">✓</div>
+      <p class="soluk" data-i18n="sira">Sıra numaranız</p>
       <p id="sira-numarasi" class="sira-numara">—</p>
-      <p class="sonuc-not" data-i18n="sira_not"></p>
+      <p data-i18n="sira_not"></p>
       <div id="sonuc-liste" class="sonuc-liste"></div>
-      <button type="button" id="yeni" class="buyuk-dugme"
+      <button type="button" id="yeni" class="dugme ikincil tam"
               data-i18n="yeni">Yeni dosya gönder</button>
     </section>
+
+    <p class="alt-not gizlilik" data-i18n="gizlilik">Dosyanız dükkana ulaşınca sunucudan silinir; yalnızca baskı için kullanılır.</p>
+    <p class="alt-not yardim" data-i18n="yardim">Yapamazsanız dosyanızı görevliye verin.</p>
+    <p class="alt-not"><a href="/giris" data-i18n="dukkan_sahibi">Dükkan sahibi misiniz?</a></p>
   </main>
 
-  <script src="diller.js"></script>
-  <script src="uygulama.js"></script>
+  <div id="alt-cubuk" class="alt-cubuk" hidden>
+    <div class="alt-ic">
+      <div class="toplam">
+        <div>
+          <span data-i18n="toplam"></span>
+          <small id="toplam-not" data-i18n="kesin_not"></small>
+        </div>
+        <strong id="toplam-tutar">—</strong>
+      </div>
+      <div class="ilerleme" id="ilerleme" hidden><div></div></div>
+      <p id="durum" class="durum" role="alert" hidden></p>
+      <button type="button" id="gonder" class="dugme buyuk yesil tam" disabled
+              data-i18n="gonder">Gönder</button>
+    </div>
+  </div>
+
+  <dialog id="buyutme" class="buyutme">
+    <div class="buyutme-ust">
+      <button type="button" id="onceki" aria-label="‹">‹</button>
+      <span id="buyutme-baslik"></span>
+      <button type="button" id="sonraki" aria-label="›">›</button>
+      <button type="button" id="kapat-buyutme" data-i18n-aria="kapat">✕</button>
+    </div>
+    <div class="buyutme-govde" id="buyutme-govde"></div>
+  </dialog>
+
+  <script src="/diller.js"></script>
+  <script src="/ortak.js"></script>
+  <script src="/fiyat.js"></script>
+  <script src="/uygulama.js"></script>
 </body>
 </html>

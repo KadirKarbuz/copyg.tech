@@ -3,7 +3,7 @@
 Bu dosya, projeye yeni giren kişi ya da yapay zeka modeli için kısa özettir.
 Tüm kodu okumadan önce burayı oku. Yol haritası ve kararlar: `PLAN.md`.
 
-Son güncelleme: 2026-11-17
+Son güncelleme: 2026-11-19
 
 ## Kurallar (her oturum için)
 
@@ -21,16 +21,25 @@ Son güncelleme: 2026-11-17
 5. Para ve baskı ayarı hesaplayan kod testsiz değiştirilmez. Diğer çalışma
    kuralları `PLAN.md` sonundadır.
 
+6. **Depo (GitHub `KadirKarbuz/copyg.tech`):** her işe başlamadan `git pull`;
+   bitince commit + `git push` (main). Canlı sunucuya kurulum depodaki koddan
+   yapılır (VPS'te depo `/root/copyg-repo`, kurulu kopya `/opt/copyg/v4`).
+   Gizli değerler (`ayarlar.json`, anahtar, şifre), `sunucu/veri/`, `*.db`,
+   program paketi ve yedekler depoya girmez; commit öncesi `git diff --cached`
+   gizli bilgi için taranır.
+
 Günlük satırı biçimi: `tarih — kim — ne değişti (hangi dosyalar)`.
 Yalnızca okuma yapan oturum satır eklemez.
 
-## Şu anki durum (2026-11-18)
+## Şu anki durum (2026-11-19)
 
 Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
 
-- **Site sürüm 4 yayında.** copyg.tech `copyg-v4` sürümünü çalıştırıyor;
-  kaynağı VPS'te `/root/copyg-v4`. Bu klasördeki `sunucu/` artık canlı kod
-  değildir; yalnız yerel deneme ve testler için tutulur.
+- **Site sürüm 4 yayında; kaynağı artık bu depodaki `sunucu/`.** copyg.tech
+  `copyg-v4.service` ile `/opt/copyg/v4/sunucu` altından çalışıyor (Caddy →
+  127.0.0.1:8766). 2026-11-19'da depodaki `sunucu/` canlı sürüm 4 koduyla
+  değiştirildi (pdf.js 6.5.438 `sunucu/site/vendor/pdfjs/` dahil). Sunucu
+  ayrıntıları, API sözleşmesi, geçiş/geri dönüş: `VPS_KURULUM.md`.
 - **Program ⇄ site sözleşmesi sürüm 4.** Giriş `POST /api/program/giris`
   (e-posta + şifre + cihaz adı) cihaza özel anahtar döndürür; anahtar
   `ayarlar.json`a yazılır, **şifre hiçbir yere kaydedilmez**. Çıkış
@@ -63,7 +72,11 @@ Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
 - **Testler:** `python -m unittest test_hesap test_yazdir test_baglanti
   test_ayarlar test_dukkan sunucu.test_sunucu` → **197 test**, hepsi geçiyor
   (2026-11-18). Dağılım: test_hesap 66, test_yazdir 17, test_baglanti 14,
-  test_ayarlar 25, test_dukkan 25, sunucu 50.
+  test_ayarlar 25, test_dukkan 25, sunucu 50. **2026-11-19:** sunucu
+  testleri 102'ye çıktı (`sunucu.test_sunucu` 50 + `sunucu.test_dukkan` 52;
+  VPS'te geçti; JS testleri için `node` gerekir, `COPYG_NODE` ile verilir).
+  Program testleri VPS'te `pypdf`/`pypdfium2` olmadığı için çalışmadı; en son
+  Windows'ta 2026-11-18'de geçmişti.
 - **EXE ve paket (2026-11-18).** PyInstaller 6.22.3 ile `sayac_gui.spec`
   derlendi (yaklaşık 29 MB, `pywin32` + `cryptography` dahil);
   `dist/sayac_gui.exe` ve kaynak program açılış denemesinde çökmedi.
@@ -147,17 +160,17 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
 | `sayac_gui.py` | Pencereli sürüm; `sayac.py` ve `yazdir.py` fonksiyonlarını kullanır; Ayarlar düğmesi, tema/yazı/sütun uygulama, sunucu bildirimi |
 | `ayar_yonetimi.py` | Ayarların/fiyatların doğrulanması, atomik yazılması, bilinmeyen anahtarların korunması, örnek fiyat, siteye gönderilecek paketler, `tahmini_fiyat` karşılaştırması (pencere açmaz) |
 | `ayarlar_penceresi.py` | Sekmeli tkinter Ayarlar penceresi: Fiyatlar, Yazıcılar, Sunucu, Hizmetler, Görünüm, Araçlar |
-| `sunucu/sunucu.py` | **Yerel deneme/test kopyası** (canlı kod VPS'te `/root/copyg-v4`); müşteri sayfası, dosya alma, saklama, sözleşme 4 uçları |
-| `sunucu/ayarlar.json` | Sunucunun tek ayar dosyası: adres, port, gizli anahtar, sınırlar, klasörler |
-| `sunucu/site/index.html`, `stil.css`, `diller.js`, `uygulama.js` | Müşterinin gördüğü sayfa; görünüm koda dokunmadan değişir |
-| `sunucu/veri/` | Sunucunun ürettiği dosyalar (`isler.json`, `sayac.json`, `dosyalar/`); elle düzenlenmez, gerekirse silinebilir |
+| `sunucu/sunucu.py` | **Canlı sürüm 4 kaynağı** (VPS'e buradan kurulur): müşteri sayfası, dükkan kaydı/onayı, panel, yönetim, program uçları, SQLite (`veri/copyg.db`) |
+| `sunucu/ayarlar.ornek.json` | Örnek ayar (anahtar boş); `ayarlar.json` adıyla kopyalanır. `ayarlar.json` depoya girmez |
+| `sunucu/site/` | Sayfalar (`index`, `kayit`, `giris`, `panel`, `yonetim`, `program`, `tanitim`), `ortak.js`, `fiyat.js` (fiyat + renk kuralı; Python ile birebir), `diller.js` (5 dil, RTL), `vendor/pdfjs/` (pdf.js 6.5.438) |
+| `sunucu/veri/` | Canlıda üretilir (`copyg.db`, `dosyalar/`); depoya girmez |
 | `sunucu_istemci.py` | Sunucuyla konuşan küçük istemci: iş listesi, dosya indirme (parça parça), silme; `giris_yap` / `cikis_yap` (cihaz anahtarı), `dukkan_bilgisi`, `fiyatlari_gonder`, `hizmetleri_gonder`; 401/403'te `YetkiHatasi` + `durum` |
 | `sunucu_senkron.py` | İndir → doğrula → sunucudan sil akışı; silinemeyeni sonraki yoklamada yeniden dener; üst üste hatada `alinamayan` listesi + artan bekleme |
 | `yerel_kayit.py` | Gelen işlerin yerel kopyası (`program_verisi/`) ve `baski_kayitlari.log` |
 | `qr_kod.py` | Dış kütüphane olmadan QR üretimi + yazdırılabilir HTML |
-| `sunucu/test_sunucu.py` | Sunucu testleri (50); ağ dışına çıkmaz, geçici klasör kullanır |
+| `sunucu/test_sunucu.py`, `sunucu/test_dukkan.py`, `sunucu/qrkod.py` | Sunucu testleri (50 + 52); saf Python QR üretici |
 | `test_baglanti.py` | Bağlantı, yerel kayıt, silme tekrarı, hata seyreltme, uçtan uca yükle-indir-sil ve QR testleri (14) |
-| `sunucu/gonderim/` | Eski VPS gönderim paketleri (tarihsel; canlı kod artık VPS'te `/root/copyg-v4`) |
+| `sunucu/program/` | Programı indir paketi canlıda buraya konur (zip + `surum.json`, depoya girmez) |
 | `fiyatlar.json` | Fiyatlar: `tek_yuz`, `tek_yuz_renkli` YÜZ başına; `cift_yuz`, `cift_yuz_renkli` YAPRAK başına; `dosya_tamami_renkli` (varsayılan `false`); `a3_carpani` (varsayılan 2, 0/negatif reddedilir) |
 | `ayarlar.json` | Yazıcı adları, sunucu adresi/anahtarı (gizli; değeri burada yazılmaz, boşsa bağlantı başlamaz), `sunucu_yoklama_saniye`; ayrıca `tema`, `yazi_boyutu`, `gorunen_sutunlar`, `renk_esigi`, `hizmetler`, `dukkan_acik`, `duyuru`, `sumatra_yolu`, `libreoffice_yolu`. Eksik anahtar varsayılanıyla okunur; bilinmeyen anahtar yazarken korunur |
 | `test_hesap.py` | Para, yaprak, renk modu, renk uyarısı, kâğıt kararı, saydamlık, kasiyer özeti, ayarlar, fiyat dosyası, A3 çarpanı, hizmet anahtarı göçü, sütun, CSV testleri (66) |
@@ -245,6 +258,11 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
 Sayılamayan dosya programı durdurmaz; "Not" sütununda `HATA: ...` olarak kalır.
 
 ## Yükleme sunucusu nasıl çalışır
+
+> Sürüm 4 (2026-11-17) ile işler SQLite'a (`veri/copyg.db`) taşındı, dosyalar
+> `veri/dosyalar/d<dükkan>/<iş>/` altında; dükkan kaydı/onayı, panel ve cihaz
+> anahtarları eklendi. Aşağıdaki maddeler temel akışı anlatır; güncel ayrıntı
+> ve API sözleşmesi `VPS_KURULUM.md` içinde.
 
 1. `sunucu/sunucu.py` standart kütüphaneyle (ek kurulum istemez) çalışır;
    ayarları `sunucu/ayarlar.json` dosyasından okur: dinleme adresi, port,
@@ -462,6 +480,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-19 — Claude (VPS) — **Depodaki `sunucu/` canlı sürüm 4 koduyla değiştirildi.** `sunucu/sunucu.py`, `qrkod.py`, `test_sunucu.py`, `test_dukkan.py`, `site/` (yeni sayfalar + `vendor/pdfjs/` pdf.js 6.5.438), `ayarlar.ornek.json` (gizli değer yok), `sunucu/.gitignore` (ayarlar.json, veri/, *.db, program paketi, yedekler, loglar dışarıda), `sunucu/program/BENIOKU.md`; eski `sunucu/gonderim/` paketleri kaldırıldı (git geçmişinde duruyor). `VPS_KURULUM.md` güncel belgeyle değiştirildi (API sözleşmesi dahil). Sunucu testleri 102, geçiyor. Kurala depo akışı eklendi (`PROJE_HARITASI.md`, `CLAUDE.md`).
 - 2026-11-19 — Claude — `.gitignore` eklendi (GitHub deposu hazırlığı): `ayarlar.json`, `sunucu/ayarlar.json`, `program_verisi/`, `sunucu/veri/`, derleme çıktıları (`build/`, `dist/`, taşınabilir klasör, `.zip`, `.exe`) ve gömülü eski sunucu kodu içeren `VPS_PROMPT.txt` / `VPS_GUNCELLEME_*.txt` depoya girmez. Kod değişmedi.
 - 2026-11-18 — Claude — **İnceleme düzeltmeleri: hizmet senkronu, güvenli adres, paket.** `sayac_gui.py`: açılışta/girişte yalnız fiyatlar gönderilir; hizmet/açık/duyuru `GET /api/dukkan` ile okunup `ayarlar.json`a yazılır, siteye yalnız Ayarlar'da hizmet değiştirilip kaydedilince `PUT` gider. `ayar_yonetimi.py`: `site_hizmet_ayarlari` (eksik/bozuk alanları atlar, 200 karakter duyuru). `ayarlar_penceresi.py`: kaydetmede hizmet değişimi karşılaştırılır. `sunucu_istemci.py`: şemasız adres `https://` olur; girişte `http://` yalnız 127.0.0.1/localhost için kabul edilir, değilse "Güvenli olmayan adres" (`guvensiz_http_mi`). `test_dukkan.py`: +7 test (adres, güvensiz http, panelde kapatılan hizmet korunur). "Şu anki durum" tek liste olarak yenilendi: site sürüm 4 (`copyg-v4`, VPS `/root/copyg-v4`), yerel `sunucu/` artık canlı kod değil. EXE yeniden derlendi; `fotokopi-sayac-tasinabilir/` + `.zip` yenilendi (anahtar/şifre boş). Testler: **197**, hepsi geçiyor; EXE ve kaynak program açılışta çökmedi.
 - 2026-11-17 — Claude — **Sözleşme 4: fiyat/hizmet gönderimi, dükkan girişi, A3 çarpanı, EXE.** `sunucu_istemci.py`: `giris_yap`/`cikis_yap`, `YetkiHatasi` (`durum`), sözleşme 4 uçları, `basarili:false` denetimi. `ayar_yonetimi.py`: fiyat gövdesi 4 fiyat + `dosya_tamami_renkli` + `a3_carpani`; hizmet gövdesi 7 anahtar + 200 karakter duyuru. `sayac.py`: `a3_carpani` (varsayılan 2, 0/negatif red), A3 tutarına çarpan, 7 hizmet anahtarı + eski anahtar göçü. `ayarlar_penceresi.py` + `sayac_gui.py`: Ayarlar → Sunucu'da e-posta/şifre girişi ve çıkış (şifre saklanmaz), giriş yokken yoklama kapalı ("Siteden dosya almak için giriş yapın"), 401/403'te yoklama durur ve neden gösterilir, girişten sonra fiyat/hizmet gönderimi, A3 alanı. `fiyatlar.json`: `a3_carpani: 2`. `sunucu/sunucu.py`: `/api/is/<id>/dosya` ve `/api/is/<id>/durum` (eski yollar korundu). `test_dukkan.py` sözleşmeye göre yeniden yazıldı (18); `test_hesap.py`/`test_ayarlar.py` A3 ve 7 hizmet testleriyle güncellendi. EXE `pyinstaller sayac_gui.spec` ile derlendi (pywin32 312, cryptography 50.0.2); 12 sn açık kaldı. Testler: **190**, hepsi geçiyor. Canlı siteye yalnız `GET /api/saglik` ile bakıldı; gerçek giriş yapılmadı.
