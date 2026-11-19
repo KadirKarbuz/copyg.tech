@@ -18,15 +18,26 @@ Son güncelleme: 2026-11-19
    düzelt ya da "Şu anki durum"a yaz.
 4. **Yarım iş:** program açılmaz ya da yarım halde kalacaksa bunu "Şu anki
    durum"a açıkça yaz.
-5. Para ve baskı ayarı hesaplayan kod testsiz değiştirilmez. Diğer çalışma
-   kuralları `PLAN.md` sonundadır.
+5. Para ve baskı ayarı hesaplayan kod testsiz değiştirilmez. **Önce test,
+   sonra düzeltme:** hata önce onu yakalayan bir testle yeniden üretilir.
+   Mevcut test silinmez, zayıflatılmaz, atlanmaz. Diğer çalışma kuralları
+   `PLAN.md` sonundadır.
 
-6. **Depo (GitHub `KadirKarbuz/copyg.tech`):** her işe başlamadan `git pull`;
-   bitince commit + `git push` (main). Canlı sunucuya kurulum depodaki koddan
-   yapılır (VPS'te depo `/root/copyg-repo`, kurulu kopya `/opt/copyg/v4`).
-   Gizli değerler (`ayarlar.json`, anahtar, şifre), `sunucu/veri/`, `*.db`,
-   program paketi ve yedekler depoya girmez; commit öncesi `git diff --cached`
-   gizli bilgi için taranır.
+6. **Depo (GitHub `KadirKarbuz/copyg.tech`, özel):** `main`'e yalnız proje
+   sahibi birleştirir. Her ajan kendi dalında çalışır: Claude `claude/...`,
+   DeepSeek `deepseek/duzeltmeler`, VPS ajanı `vps/bakim`. PR'ı Claude açar;
+   DeepSeek'in işini Claude inceler ("onaylıyorum" yazmadan birleştirilmez).
+   Canlı sunucuya kurulum `main`'den yapılır (VPS'te depo `/root/copyg-repo`
+   hep `main`'de kalır; ajanlar ayrı çalışma ağacı kullanır; kurulu kopya
+   `/opt/copyg/v4`). Gizli değerler (`ayarlar.json`, anahtar, şifre),
+   `sunucu/veri/`, `*.db`, program paketi ve yedekler depoya girmez; commit
+   öncesi `git diff --cached` gizli bilgi için taranır.
+
+7. **Düzeltme planı (1.0'a kadar, 2026-11-19 kabul):** yalnız
+   `gorevler/BENIOKU.md`'deki işler yapılır; yeni özellik eklenmez.
+   DeepSeek ve VPS ajanı kendi listelerini (`gorevler/DEEPSEEK.md`,
+   `gorevler/VPS.md`) sırayla bitirip tek rapor verir; Claude her adımda
+   proje sahibinin izniyle ilerler.
 
 Günlük satırı biçimi: `tarih — kim — ne değişti (hangi dosyalar)`.
 Yalnızca okuma yapan oturum satır eklemez.
@@ -35,6 +46,11 @@ Yalnızca okuma yapan oturum satır eklemez.
 
 Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
 
+- **Düzeltme planı başladı (2026-11-19).** 19 Kasım incelemesinin bulguları
+  35 göreve bağlandı; görev kartları ve kararlar `gorevler/` klasöründe
+  (`BENIOKU.md`). Faz 0 (C0: kurallar + kartlar) bu dalda; sıradaki iş
+  Faz 1 (C2, C4, C1, C5, C3 ve VPS'te V1). Yeni özellik 1.0'a kadar yok.
+  Kod bu oturumda değişmedi.
 - **Site sürüm 4 yayında; kaynağı artık bu depodaki `sunucu/`.** copyg.tech
   `copyg-v4.service` ile `/opt/copyg/v4/sunucu` altından çalışıyor (Caddy →
   127.0.0.1:8766). 2026-11-19'da depodaki `sunucu/` canlı sürüm 4 koduyla
@@ -154,6 +170,7 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
 | `PROJE_HARITASI.md` | Bu dosya: özet, şu anki durum, günlük |
 | `VPS_KURULUM.md` | VPS'te (copyg.tech) ne kurulduğu, oradaki ayarlar ve açık sorunlar |
 | `VPS_PROMPT.txt` | VPS'teki kurulum için kullanılan prompt; `sunucu/` dosyaları içine gömülü |
+| `gorevler/` | Düzeltme planı (1.0'a kadar): `BENIOKU.md` özet ve kararlar; DeepSeek (`DEEPSEEK.md`, `D0`–`D13`) ve VPS ajanı (`VPS.md`, `V1`–`V6`) görev kartları; ajan raporları |
 | `CLAUDE.md` | Yapay zeka oturumları için kısa yönerge; bu dosyaya yönlendirir |
 | `sayac.py` | Çekirdek: sayfa sayma, renk kontrolü, kâğıt ölçüsü, fiyat, baskı özeti, komut satırı sürümü |
 | `yazdir.py` | Yazdırma: PDF'e çevirme, yazıcı listesi, SumatraPDF ile baskı |
@@ -480,6 +497,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-19 — Claude (ana ajan) — **C0: düzeltme planı depoya yazıldı.** Yeni `gorevler/` klasörü: `BENIOKU.md` (plan özeti, 19 Kasım kararları, 35 görev), `DEEPSEEK.md` + `D0.md`–`D13.md` (DeepSeek kartları), `VPS.md` + `V1.md`–`V6.md` (VPS ajanı kartları). Kurallar güncellendi: dal/PR akışı, ajanların listeyi sırayla bitirip tek rapor vermesi, önce test (`CLAUDE.md`, `PROJE_HARITASI.md`); `PLAN.md`'ye 1.0 öncesi düzeltme planı bölümü. Kod değişmedi; testler: 249, hepsi geçiyor.
 - 2026-11-19 — Claude (VPS) — **Depodaki `sunucu/` canlı sürüm 4 koduyla değiştirildi.** `sunucu/sunucu.py`, `qrkod.py`, `test_sunucu.py`, `test_dukkan.py`, `site/` (yeni sayfalar + `vendor/pdfjs/` pdf.js 6.5.438), `ayarlar.ornek.json` (gizli değer yok), `sunucu/.gitignore` (ayarlar.json, veri/, *.db, program paketi, yedekler, loglar dışarıda), `sunucu/program/BENIOKU.md`; eski `sunucu/gonderim/` paketleri kaldırıldı (git geçmişinde duruyor). `VPS_KURULUM.md` güncel belgeyle değiştirildi (API sözleşmesi dahil). Sunucu testleri 102, geçiyor. Kurala depo akışı eklendi (`PROJE_HARITASI.md`, `CLAUDE.md`).
 - 2026-11-19 — Claude — `.gitignore` eklendi (GitHub deposu hazırlığı): `ayarlar.json`, `sunucu/ayarlar.json`, `program_verisi/`, `sunucu/veri/`, derleme çıktıları (`build/`, `dist/`, taşınabilir klasör, `.zip`, `.exe`) ve gömülü eski sunucu kodu içeren `VPS_PROMPT.txt` / `VPS_GUNCELLEME_*.txt` depoya girmez. Kod değişmedi.
 - 2026-11-18 — Claude — **İnceleme düzeltmeleri: hizmet senkronu, güvenli adres, paket.** `sayac_gui.py`: açılışta/girişte yalnız fiyatlar gönderilir; hizmet/açık/duyuru `GET /api/dukkan` ile okunup `ayarlar.json`a yazılır, siteye yalnız Ayarlar'da hizmet değiştirilip kaydedilince `PUT` gider. `ayar_yonetimi.py`: `site_hizmet_ayarlari` (eksik/bozuk alanları atlar, 200 karakter duyuru). `ayarlar_penceresi.py`: kaydetmede hizmet değişimi karşılaştırılır. `sunucu_istemci.py`: şemasız adres `https://` olur; girişte `http://` yalnız 127.0.0.1/localhost için kabul edilir, değilse "Güvenli olmayan adres" (`guvensiz_http_mi`). `test_dukkan.py`: +7 test (adres, güvensiz http, panelde kapatılan hizmet korunur). "Şu anki durum" tek liste olarak yenilendi: site sürüm 4 (`copyg-v4`, VPS `/root/copyg-v4`), yerel `sunucu/` artık canlı kod değil. EXE yeniden derlendi; `fotokopi-sayac-tasinabilir/` + `.zip` yenilendi (anahtar/şifre boş). Testler: **197**, hepsi geçiyor; EXE ve kaynak program açılışta çökmedi.

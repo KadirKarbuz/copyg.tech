@@ -1,6 +1,6 @@
 # PLAN — Fotokopi Dükkanı Self Servis Sistemi
 
-Son güncelleme: 2026-11-17
+Son güncelleme: 2026-11-19
 
 ## Hedef
 
@@ -373,6 +373,30 @@ değiştirir; site her dükkanın kendi fiyat ve hizmetlerini görür.
 **Kalan:** Canlı siteyle gerçek giriş denemesi dükkan sahibinde; sunucudaki
 `/api/dukkan/*` uçlarının canlıda çalıştığı henüz doğrulanmadı. Ayarlar
 penceresi gerçek kullanıcıyla denenmedi.
+
+### Sürüm 1.0 öncesi düzeltme planı — 🔧 başladı (2026-11-19)
+
+**Amaç:** 19 Kasım incelemesinde bulunan sorunları kapatmak; sonra dükkân
+denemesi ve 1.0. Yeni özellik yok. Görevler, kararlar ve kartlar:
+`gorevler/BENIOKU.md`.
+
+Fazlar:
+
+0. ◐ Hazırlık: kurallar ve görev kartları (C0, bu dalda); VPS'te test
+   ortamı (D0).
+1. ⏳ Kritik: kopya sayısı her baskıda (C2), pencere donmasın (C4), QR
+   dükkânın kendi adresine (C1), basılmamış site işini silme güvenliği (C5),
+   siteden gelen işi tek bilgisayar alır (C3), eski anahtar ve varsayılan
+   dükkân kapanır (V1).
+2. ⏳ Önemli: küçük renk kuralı (C6), "Gönder" taramayı beklemesin (C7),
+   şifre sıfırlama komutu (C8), yöneticiye iki adımlı doğrulama (C9), D1–D4.
+3. ⏳ Küçük düzeltmeler ve belgeler: D5–D13.
+4. ⏳ Sunucu bakımı: V2–V6.
+5. ⏳ Paket ve dükkân denemesi: SumatraPDF, Windows testleri ve EXE, paket
+   0.9, uçtan uca prova, Sürüm 3'teki 10 satırlık baskı tablosu.
+
+**1.0 kapısı:** bütün görevler bitti; baskı tablosu iki Konica'da doğru;
+dükkân bir tam gün kayıp ya da yanlış baskı olmadan çalıştı.
 
 ## Sonraya bırakılanlar
 
