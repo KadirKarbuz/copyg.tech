@@ -79,6 +79,40 @@ def guvensiz_http_mi(adres):
                                                   "::1")
 
 
+def _alan_adi(adres):
+    """Adresin alan adı, küçük harfle ve baştaki 'www.' olmadan."""
+    ad = (urllib.parse.urlsplit(adres).hostname or "").lower()
+    return ad[4:] if ad.startswith("www.") else ad
+
+
+def dukkan_sayfasi(bilgi, sunucu_adresi):
+    """Dükkânın müşteri sayfasının adresi (QR koda yazılır); yoksa None.
+
+    Adres, sunucunun `GET /api/dukkan` ya da giriş yanıtındaki `sayfa`
+    alanıdır (çok dükkanlı sitede `https://alan/d/<kod>`). Yalnız http(s),
+    sunucuyla aynı alan adında ve yerel deneme dışında https olan adres
+    kabul edilir; QR'a başka bir yer yazılmaz.
+    """
+    if not isinstance(bilgi, dict):
+        return None
+    sayfa = bilgi.get("sayfa")
+    if not isinstance(sayfa, str) or not sayfa.strip():
+        return None
+    sayfa = sayfa.strip()
+    try:
+        parca = urllib.parse.urlsplit(sayfa)
+        sunucu = adres_duzenle(sunucu_adresi)
+    except (ValueError, BaglantiHatasi):
+        return None
+    if parca.scheme.lower() not in ("http", "https") or not parca.hostname:
+        return None
+    if guvensiz_http_mi(sayfa):
+        return None
+    if _alan_adi(sayfa) != _alan_adi(sunucu):
+        return None
+    return sayfa
+
+
 class Istemci:
     """Anahtarlı sunucu uçlarına basit erişim."""
 

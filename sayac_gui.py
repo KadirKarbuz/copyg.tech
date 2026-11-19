@@ -172,6 +172,22 @@ def satir_degerleri(satir):
     return sayac.satir_listeye_cevir(satir)
 
 
+def qr_engeli(dukkan_sayfasi, giris_var):
+    """QR basılamıyorsa nedenini söyleyen metin; basılabiliyorsa "".
+
+    QR yalnız dükkânın kendi sayfasına (siteden gelen `/d/<kod>` adresi)
+    gider; ana adres başka (varsayılan) dükkânın sayfası olabilir.
+    """
+    if dukkan_sayfasi:
+        return ""
+    if not giris_var:
+        return ("QR kod dükkânınızın kendi sayfasına gider. Önce Ayarlar → "
+                "Sunucu bölümünden dükkân girişi yapın.")
+    return ("Dükkânınızın sayfa adresi siteden henüz alınamadı. İnternet "
+            "bağlantısını kontrol edip biraz sonra yeniden deneyin. QR'ı "
+            "sitedeki dükkân panelinden de basabilirsiniz.")
+
+
 # ---------------------------------------------------------------------------
 # ANA PENCERE
 # ---------------------------------------------------------------------------
@@ -229,6 +245,10 @@ class Uygulama:
         self._senkron_dur = threading.Event()
         self._sunucu_durumu = None      # aynı çevrimdışı mesajı tekrarlamama
         self.dukkan_adi = None          # /api/dukkan yanıtından gelen ad
+        # Dükkânın müşteri sayfası (QR buraya gider); siteden alınır
+        self.dukkan_sayfasi = None
+        self._dukkan_bilgisi_tamam = False
+        self._dukkan_kilidi = threading.Lock()
 
         self._arayuz_kur()
         self._gorunumu_uygula()
@@ -675,6 +695,8 @@ class Uygulama:
         self.istemci = None
         self.senkron = None
         self.dukkan_adi = None
+        self.dukkan_sayfasi = None
+        self._dukkan_bilgisi_tamam = False
         self._sunucu_durumu = None
         self._sunucu_kur()
 
@@ -691,6 +713,8 @@ class Uygulama:
         self._sunucu_yeniden_kur()
         ad = (dukkan or {}).get("ad") or ""
         self.dukkan_adi = ad or None
+        self.dukkan_sayfasi = (
+            sunucu_istemci.dukkan_sayfasi(dukkan, adres) or None)
         if ad:
             self.sunucu_durum_degiskeni.set(self._sunucu_durum_metni())
         self.durum_degiskeni.set("Dükkan girişi yapıldı.")
@@ -702,6 +726,8 @@ class Uygulama:
         self.istemci = None
         self.senkron = None
         self.dukkan_adi = None
+        self.dukkan_sayfasi = None
+        self._dukkan_bilgisi_tamam = False
         self._sunucu_durumu = None
         self.ayarlar["sunucu_anahtari"] = ""
         self.sunucu_durum_degiskeni.set(
@@ -709,18 +735,34 @@ class Uygulama:
         self.durum_degiskeni.set("Dükkan çıkışı yapıldı.")
 
     def _dukkan_bilgisi_isi(self, istemci):
-        """Dükkan adını ve hizmet ayarlarını siteden okur (bir kez).
+        """Dükkan adını, sayfa adresini ve hizmet ayarlarını siteden okur.
 
+        Açılışta bir kez; açılışta sunucuya ulaşılamadıysa bağlantı
+        gelince yeniden. Aynı anda yalnız bir tane çalışır.
         Hizmet/açık/duyuru site panelinden de değişebilir; açılışta site
         kaynak kabul edilir ve ayarlar.json'a yazılır. Program kendi eski
         değerlerini siteye geri göndermez.
         """
+        if not self._dukkan_kilidi.acquire(blocking=False):
+            return
+        try:
+            self._dukkan_bilgisini_al(istemci)
+        finally:
+            self._dukkan_kilidi.release()
+
+    def _dukkan_bilgisini_al(self, istemci):
         try:
             bilgi = istemci.dukkan_bilgisi()
         except Exception:
             return
+        if istemci is not self.istemci:
+            return  # bu arada çıkış ya da yeniden giriş yapıldı
+        self._dukkan_bilgisi_tamam = True
         ad = bilgi.get("ad") or ""
         self.sonuc_kuyrugu.put(("dukkan_adi", ad))
+        self.sonuc_kuyrugu.put(
+            ("dukkan_sayfasi",
+             sunucu_istemci.dukkan_sayfasi(bilgi, istemci.adres)))
         degisiklik = ayar_yonetimi.site_hizmet_ayarlari(
             bilgi, self.ayarlar.get("hizmetler"))
         if not degisiklik:
@@ -784,6 +826,10 @@ class Uygulama:
                 self._sunucu_durumu = "cevrimici"
                 self.sonuc_kuyrugu.put(("sunucu_durum",
                                             self._sunucu_durum_metni()))
+                if not self._dukkan_bilgisi_tamam:
+                    threading.Thread(target=self._dukkan_bilgisi_isi,
+                                     args=(senkron.istemci,),
+                                     daemon=True).start()
             for kayit in sonuc["yeni"]:
                 self.sonuc_kuyrugu.put(("sunucu_is", kayit))
             for kayit in sonuc.get("alinamayan", []):
@@ -1002,6 +1048,8 @@ class Uygulama:
             self._sunucudan_alinamadi(veri)
         elif tur == "sunucu_durum":
             self.sunucu_durum_degiskeni.set(veri)
+        elif tur == "dukkan_sayfasi":
+            self.dukkan_sayfasi = veri or None
         elif tur == "dukkan_adi":
             self.dukkan_adi = veri or None
             if self._sunucu_durumu == "cevrimici":
@@ -1525,13 +1573,17 @@ class Uygulama:
         self.durum_degiskeni.set(f"CSV kaydedildi: {yol}")
 
     def qr_cikti(self):
-        """Dükkana asılacak QR kodu yazdırılabilir HTML olarak hazırlar."""
-        adres = (self.ayarlar.get("sunucu_adresi") or "").strip()
-        if not adres:
-            messagebox.showwarning(
-                "Adres yok",
-                "ayarlar.json içinde 'sunucu_adresi' boş. Önce sunucu "
-                "adresini yazın.")
+        """Dükkana asılacak QR kodu yazdırılabilir HTML olarak hazırlar.
+
+        QR, dükkânın kendi müşteri sayfasına gider (siteden alınan
+        `/d/<kod>` adresi). Ana adres (`sunucu_adresi`) kullanılmaz: o,
+        başka (varsayılan) dükkânın sayfası olabilir.
+        """
+        adres = self.dukkan_sayfasi
+        giris_var = bool((self.ayarlar.get("sunucu_anahtari") or "").strip())
+        engel = qr_engeli(adres, giris_var)
+        if engel:
+            messagebox.showwarning("QR kod", engel)
             return
         hedef = yerel_kayit.veri_klasoru().parent / "qr_kod.html"
         try:
@@ -1546,6 +1598,7 @@ class Uygulama:
         messagebox.showinfo(
             "QR kod hazır",
             f"QR sayfası açıldı:\n{hedef}\n\n"
+            f"QR'ı okutan müşteri şu sayfaya gider:\n{adres}\n\n"
             "Tarayıcıda Ctrl+P ile kâğıda basıp dükkana asabilirsiniz.")
 
     def pencereyi_kapat(self):

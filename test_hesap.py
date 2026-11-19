@@ -350,6 +350,23 @@ class KuyrukTestleri(unittest.TestCase):
         self.assertEqual(sahte.islenen, [("durum", "son")])
 
 
+class QrEngeliTestleri(unittest.TestCase):
+    """C1: QR yalnız dükkânın kendi sayfa adresi biliniyorsa basılır."""
+
+    def test_adres_varsa_engel_yok(self):
+        self.assertEqual(
+            sg.qr_engeli("https://copyg.tech/d/abcd1234", True), "")
+
+    def test_giris_yoksa_giris_istenir(self):
+        metin = sg.qr_engeli(None, False)
+        self.assertIn("giriş", metin.lower())
+
+    def test_giris_var_adres_yoksa_panel_onerilir(self):
+        metin = sg.qr_engeli(None, True)
+        self.assertIn("panel", metin.lower())
+        self.assertNotIn("giriş yapın", metin.lower())
+
+
 class EtiketTestleri(unittest.TestCase):
     """satir_etiketleri: 'basildi' rengi Uygula/Yenile sonrası korunur."""
 
