@@ -357,6 +357,28 @@ def site_hizmet_ayarlari(bilgi, mevcut_hizmetler=None):
     return sonuc
 
 
+def site_fiyatlari(bilgi, yerel_fiyatlar):
+    """İş almayan bilgisayar için sitedeki fiyatlar (iş alan bilgisayarınki).
+
+    Bir dükkânda fiyatların kaynağı iş alan bilgisayardır; öteki
+    bilgisayarlar kasada aynı tutarı görsün diye fiyatları siteden alır.
+    `GET /api/dukkan` yanıtındaki fiyatlar doğrulanır; bozuksa ya da yerel
+    fiyatlarla aynıysa None döner, farklıysa yazılacak temiz sözlüğü döner.
+    """
+    if not isinstance(bilgi, dict) or not isinstance(bilgi.get("fiyatlar"),
+                                                     dict):
+        return None
+    try:
+        temiz = fiyatlari_dogrula(bilgi["fiyatlar"])
+    except AyarHatasi:
+        return None
+    try:
+        yerel = fiyat_gonderisi(yerel_fiyatlar)
+    except (KeyError, TypeError, ValueError):
+        yerel = None
+    return None if temiz == yerel else temiz
+
+
 def fiyat_gonderisi(fiyatlar):
     """Siteye gönderilecek fiyat bilgisini üretir (gizli anahtar YOK).
 

@@ -231,6 +231,97 @@ class AdresTestleri(unittest.TestCase):
             sunucu_istemci.guvensiz_http_mi("https://copyg.tech"))
 
 
+class QrAdresiTestleri(unittest.TestCase):
+    """C1: dükkâna asılan QR, dükkânın kendi sayfasına (/d/<kod>) gider."""
+
+    def test_sunucunun_bildirdigi_sayfa_kullanilir(self):
+        bilgi = {"ad": "Merkez", "sayfa": "https://copyg.tech/d/abcd1234"}
+        self.assertEqual(
+            sunucu_istemci.dukkan_sayfasi(bilgi, "https://copyg.tech"),
+            "https://copyg.tech/d/abcd1234")
+
+    def test_semasiz_ve_www_adres_ayni_alan_sayilir(self):
+        bilgi = {"sayfa": "https://copyg.tech/d/abcd1234"}
+        for adres in ("copyg.tech", "https://www.copyg.tech/"):
+            with self.subTest(adres=adres):
+                self.assertEqual(
+                    sunucu_istemci.dukkan_sayfasi(bilgi, adres),
+                    "https://copyg.tech/d/abcd1234")
+
+    def test_guvenilmeyen_adres_reddedilir(self):
+        sunucu = "https://copyg.tech"
+        for sayfa in ("https://baska.example/d/abcd1234",
+                      "http://copyg.tech/d/abcd1234",
+                      "javascript:alert(1)",
+                      "", "   ", None, 42):
+            with self.subTest(sayfa=sayfa):
+                self.assertIsNone(sunucu_istemci.dukkan_sayfasi(
+                    {"sayfa": sayfa}, sunucu))
+        for bilgi in (None, "metin", {}, {"ad": "Merkez"}):
+            with self.subTest(bilgi=bilgi):
+                self.assertIsNone(
+                    sunucu_istemci.dukkan_sayfasi(bilgi, sunucu))
+
+    def test_yerel_denemede_http_kabul(self):
+        self.assertEqual(
+            sunucu_istemci.dukkan_sayfasi(
+                {"sayfa": "http://127.0.0.1:8765/d/abcd1234"},
+                "http://127.0.0.1:8765"),
+            "http://127.0.0.1:8765/d/abcd1234")
+
+    def test_dukkan_bilgisinden_sayfa_alinir(self):
+        with SahteSunucu({("GET", "/api/dukkan"): (200, {
+                "basarili": True,
+                "dukkan": {"ad": "Merkez",
+                           "sayfa": "http://127.0.0.1/d/abcd1234"}})}) as s:
+            istemci = s.istemci()
+            bilgi = istemci.dukkan_bilgisi()
+            self.assertEqual(
+                sunucu_istemci.dukkan_sayfasi(bilgi, istemci.adres),
+                "http://127.0.0.1/d/abcd1234")
+
+    def test_giris_yanitindan_sayfa_alinir(self):
+        with SahteSunucu({("POST", "/api/program/giris"): (200, {
+                "basarili": True, "anahtar": "k",
+                "dukkan": {"ad": "Merkez",
+                           "sayfa": "http://127.0.0.1/d/abcd1234"}})}) as s:
+            istemci = s.istemci("")
+            sonuc = istemci.giris_yap("a@b.com", "parola", "PC")
+            self.assertEqual(
+                sunucu_istemci.dukkan_sayfasi(sonuc["dukkan"], istemci.adres),
+                "http://127.0.0.1/d/abcd1234")
+
+
+class IsAlanRolTestleri(unittest.TestCase):
+    """C3: sunucu bu bilgisayarın iş alan olup olmadığını söyler."""
+
+    def test_is_listesi_rolu_okunur(self):
+        with SahteSunucu({("GET", "/api/isler"): (200, {
+                "basarili": True, "isler": [], "is_alici": False,
+                "alici_cihaz": "Kasa PC"})}) as s:
+            istemci = s.istemci()
+            self.assertEqual(istemci.isleri_listele(), [])
+            self.assertIs(istemci.alici, False)
+            self.assertEqual(istemci.alici_cihaz, "Kasa PC")
+
+    def test_eski_sunucuda_rol_bilinmez(self):
+        with SahteSunucu({("GET", "/api/isler"): (200, {
+                "basarili": True, "isler": []})}) as s:
+            istemci = s.istemci()
+            istemci.isleri_listele()
+            self.assertIsNone(istemci.alici)
+            self.assertIsNone(istemci.alici_cihaz)
+
+    def test_dukkan_bilgisi_rolu_tasir(self):
+        with SahteSunucu({("GET", "/api/dukkan"): (200, {
+                "basarili": True,
+                "dukkan": {"ad": "Merkez", "is_alici": False,
+                           "alici_cihaz": "Kasa PC"}})}) as s:
+            bilgi = s.istemci().dukkan_bilgisi()
+            self.assertIs(bilgi["is_alici"], False)
+            self.assertEqual(bilgi["alici_cihaz"], "Kasa PC")
+
+
 class SiteHizmetTestleri(unittest.TestCase):
     def test_panelde_kapatilan_hizmet_yerelde_kapali_kalir(self):
         mevcut = {ad: True for ad in sayac.HIZMET_ANAHTARLARI}

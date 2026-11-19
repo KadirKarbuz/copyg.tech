@@ -389,7 +389,8 @@ CREATE TABLE IF NOT EXISTS gunluk (
 CREATE TABLE IF NOT EXISTS program_anahtar (
   id INTEGER PRIMARY KEY, dukkan_id INTEGER NOT NULL,
   ozet TEXT UNIQUE NOT NULL, cihaz TEXT NOT NULL DEFAULT '',
-  olusturma TEXT NOT NULL, son_kullanim TEXT);
+  olusturma TEXT NOT NULL, son_kullanim TEXT,
+  is_alir INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS program_anahtar_dukkan
   ON program_anahtar(dukkan_id);
 CREATE TABLE IF NOT EXISTS yonetici (
@@ -431,6 +432,12 @@ class Depo:
             self.db.execute("PRAGMA journal_mode=WAL")
             self.db.execute("PRAGMA busy_timeout=5000")
             self.db.executescript(SEMA)
+            # Sürüm 4'ün ilk veritabanlarında "iş alan bilgisayar" sütunu yok
+            sutunlar = {s["name"] for s in self.db.execute(
+                "PRAGMA table_info(program_anahtar)")}
+            if "is_alir" not in sutunlar:
+                self.db.execute("ALTER TABLE program_anahtar ADD COLUMN "
+                                "is_alir INTEGER NOT NULL DEFAULT 0")
         self.varsayilan_id = self._varsayilan_hazirla()
         with self.kilit:  # tek anahtarlı ara sürümden kalanlar cihaza taşınır
             self._yap("INSERT OR IGNORE INTO program_anahtar (dukkan_id, ozet,"
@@ -834,9 +841,47 @@ class Depo:
         return imlec.rowcount > 0
 
     def cihazlar(self, dukkan_id):
-        return self._hepsi("SELECT id, cihaz, olusturma, son_kullanim FROM "
-                           "program_anahtar WHERE dukkan_id=? ORDER BY id",
-                           (dukkan_id,))
+        return self._hepsi("SELECT id, cihaz, olusturma, son_kullanim, "
+                           "is_alir FROM program_anahtar WHERE dukkan_id=? "
+                           "ORDER BY id", (dukkan_id,))
+
+    def alici_mi(self, dukkan_id, ozet):
+        """Bu cihaz anahtarı dükkânın "iş alan bilgisayarı" mı?
+
+        Bir dükkânda siteden gelen işi tek bilgisayar alır; yoksa aynı iş
+        iki bilgisayara düşüp iki kez basılabilir. Dükkânda iş alan
+        bilgisayar yoksa (ilk bağlanan cihaz ya da iş alanın bağlantısı
+        kesilmiş) soran cihaz iş alan olur. Eski tek anahtar (ozet None)
+        her zaman iş alır.
+        """
+        if ozet is None:
+            return True
+        with self.kilit:
+            satir = self._bir("SELECT ozet FROM program_anahtar WHERE "
+                              "dukkan_id=? AND is_alir=1", (dukkan_id,))
+            if satir is None:
+                imlec = self._yap("UPDATE program_anahtar SET is_alir=1 "
+                                  "WHERE ozet=? AND dukkan_id=?",
+                                  (ozet, dukkan_id))
+                return imlec.rowcount > 0
+            return satir["ozet"] == ozet
+
+    def alici_cihaz(self, dukkan_id):
+        """İş alan bilgisayarın adı; yoksa None."""
+        satir = self._bir("SELECT cihaz FROM program_anahtar WHERE "
+                          "dukkan_id=? AND is_alir=1", (dukkan_id,))
+        return satir["cihaz"] if satir else None
+
+    def alici_yap(self, dukkan_id, cihaz_id):
+        """Panelden seçilen cihazı dükkânın tek iş alan bilgisayarı yapar."""
+        with self.kilit:
+            if not self._bir("SELECT 1 FROM program_anahtar WHERE id=? AND "
+                             "dukkan_id=?", (cihaz_id, dukkan_id)):
+                return False
+            self._yap("UPDATE program_anahtar SET is_alir = CASE WHEN id=? "
+                      "THEN 1 ELSE 0 END WHERE dukkan_id=?",
+                      (cihaz_id, dukkan_id))
+            return True
 
     def dukkan_listele(self):
         bugun = self.bugun()
@@ -1546,8 +1591,12 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                 secrets.compare_digest(gelen.encode("utf-8"),
                                        eski.encode("utf-8")):
             dukkan = self.server.depo.varsayilan_dukkan()
+            if dukkan:
+                dukkan["_ozet"] = None       # eski anahtar: hep iş alır
         elif gelen:
             dukkan = self.server.depo.dukkan_anahtarla(gelen)
+            if dukkan:
+                dukkan["_ozet"] = anahtar_ozeti(gelen)
         if not dukkan:
             self._hata("Anahtar geçersiz.", 401)
             return None
@@ -1557,6 +1606,22 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                                                  "Dükkan etkin değil.")}, 403)
             return None
         return dukkan
+
+    def _alici_mi(self, dukkan):
+        return self.server.depo.alici_mi(dukkan["id"], dukkan.get("_ozet"))
+
+    def _alici_bilgisi(self, dukkan):
+        alici = self._alici_mi(dukkan)
+        return {"is_alici": alici,
+                "alici_cihaz": self.server.depo.alici_cihaz(dukkan["id"])}
+
+    def _alici_degil(self, dukkan, ne):
+        """İş alan olmayan bilgisayara 409 ve nedeni."""
+        ad = self.server.depo.alici_cihaz(dukkan["id"]) or "başka bir bilgisayar"
+        self._json({"basarili": False, "is_alici": False, "alici_cihaz": ad,
+                    "hata": f"Bu bilgisayar siteden iş almıyor; {ne} yalnız "
+                            f"iş alan bilgisayardan ({ad}) yapılır. Dükkân "
+                            f"panelinden değiştirilebilir."}, 409)
 
     # -- kimlik: oturum (panel, yönetim) ------------------------------------
 
@@ -1646,9 +1711,15 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                 ad, _, deger = parca.partition("=")
                 if ad == "durum" and deger:
                     durum = deger
+            rol = self._alici_bilgisi(dukkan)
+            if not rol["is_alici"]:
+                # Öteki bilgisayar işi görmez: aynı iş iki yere düşmesin
+                self._json({"basarili": True, "isler": [], **rol})
+                return
             isler = depo.isleri_listele(durum, dukkan["id"])
             self._json({"basarili": True,
-                        "isler": [program_is_ozeti(k) for k in isler]})
+                        "isler": [program_is_ozeti(k) for k in isler],
+                        **rol})
             return
         if yol.startswith("/api/dosya/"):
             self._dosya_gonder(yol[len("/api/dosya/"):])
@@ -1661,7 +1732,8 @@ class IstekIsleyici(BaseHTTPRequestHandler):
             dukkan = self._program_dukkani()
             if dukkan:
                 self._json({"basarili": True,
-                            "dukkan": self._program_dukkan_ozeti(dukkan)})
+                            "dukkan": {**self._program_dukkan_ozeti(dukkan),
+                                       **self._alici_bilgisi(dukkan)}})
             return
         if yol == "/api/sayfa" or yol.startswith("/api/d/"):
             dukkan = self._musteri_dukkani(yol, "")
@@ -1734,6 +1806,9 @@ class IstekIsleyici(BaseHTTPRequestHandler):
             return
         if not IS_ID.fullmatch(is_id):
             self._hata("İş bulunamadı.", 404)
+            return
+        if not self._alici_mi(dukkan):
+            self._alici_degil(dukkan, "dosya indirme")
             return
         kayit = self.server.depo.is_getir(is_id, dukkan["id"])
         dosya = self.server.depo.dosya_yolu(is_id, dukkan["id"])
@@ -1887,6 +1962,17 @@ class IstekIsleyici(BaseHTTPRequestHandler):
             if not oturum:
                 return
             if not self.server.depo.cihaz_sil(oturum["sahip_id"],
+                                              int(eslesme.group(1))):
+                self._hata("Cihaz bulunamadı.", 404)
+                return
+            self._json({"basarili": True})
+            return
+        eslesme = re.fullmatch(r"/api/panel/cihaz/(\d+)/alici", yol)
+        if eslesme:
+            oturum = self._oturum("dukkan", degistirir=True)
+            if not oturum:
+                return
+            if not self.server.depo.alici_yap(oturum["sahip_id"],
                                               int(eslesme.group(1))):
                 self._hata("Cihaz bulunamadı.", 404)
                 return
@@ -2081,8 +2167,10 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                                                  "Dükkan etkin değil.")}, 403)
             return
         anahtar = depo.anahtar_yenile(d["id"], cihaz or "Program")
+        d["_ozet"] = anahtar_ozeti(anahtar)
         self._json({"basarili": True, "anahtar": anahtar,
-                    "dukkan": self._program_dukkan_ozeti(d)})
+                    "dukkan": {**self._program_dukkan_ozeti(d),
+                               **self._alici_bilgisi(d)}})
 
     # -- program paketi (indirme sayfası) ----------------------------------
 
@@ -2173,6 +2261,11 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                 return
             fiyatlar = fiyatlari_dogrula(self._json_govde(
                 16384, json_zorunlu=False))
+            if not self._alici_mi(dukkan):
+                # Her bilgisayarın kendi fiyat dosyası var; site tek
+                # kaynaktan (iş alan bilgisayar) beslenir.
+                self._alici_degil(dukkan, "fiyat gönderme")
+                return
             d = depo.fiyat_kaydet(dukkan["id"], fiyatlar)
             self._json({"basarili": True,
                         "dukkan": self._program_dukkan_ozeti(d)})

@@ -57,8 +57,10 @@ Ertelenen: IP başına saatlik sınır, tepsi seçimi.
 | 4 | V2–V6 | Eski yedekler, gece yedeği, bakım, izleme, Minecraft | VPS ajanı |
 | 5 | P1–P5 | SumatraPDF, Windows testleri ve EXE, paket 0.9, uçtan uca prova, dükkân denemesi | Claude, VPS ajanı, kullanıcı |
 
-DeepSeek'in kartları Faz 1 `main`'e birleşince başlar (aynı dosyalarda
-çakışma olmasın). VPS listesi hemen yürütülebilir.
+**VPS ajanı da DeepSeek'tir** (VPS'te Claude Code ile). İki listesi
+(`VPS.md`, `DEEPSEEK.md`) **aynı anda çalıştırılmaz**: `VPS.md`'nin son
+adımı sunucuyu yeniden başlatır. Sıra: önce `VPS.md`, raporu Claude
+inceler; Faz 1 `main`'e birleşip canlıya kurulunca `DEEPSEEK.md`.
 
 **1.0 kapısı:** bütün görevler bitti; 10 satırlık baskı tablosu iki
 Konica'da doğru; dükkân bir tam gün kayıp ya da yanlış baskı olmadan çalıştı.

@@ -317,5 +317,149 @@ class QrTestleri(unittest.TestCase):
         self.assertIn("td.s", html)
 
 
+
+class SilinenlerTestleri(unittest.TestCase):
+    """C5: basılmamış site işi silinince dosya 7 gün 'silinenler'de durur."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def _indirilmis_is(self, is_id, sira=7, silindi=True):
+        klasor = self.yerel.dosyalar / is_id
+        klasor.mkdir(parents=True)
+        dosya = klasor / "odev.pdf"
+        dosya.write_bytes(PDF)
+        self.assertTrue(self.yerel.ekle(is_kaydi(is_id, "odev.pdf", sira=sira),
+                                        dosya))
+        if silindi:
+            self.yerel.sunucudan_silindi(is_id)
+        return dosya
+
+    def test_dosya_silinenlere_tasinir_ve_kayit_kalir(self):
+        self._indirilmis_is("a" * 32)
+        hedef = self.yerel.silinenlere_tasi("a" * 32)
+        self.assertIsNotNone(hedef)
+        self.assertFalse((self.yerel.dosyalar / ("a" * 32)).exists())
+        self.assertEqual(hedef.parent, self.yerel.silinenler)
+        self.assertIn("sira7", hedef.name)
+        self.assertEqual(len(list(hedef.glob("*odev.pdf"))), 1)
+        bilgi = json.loads((hedef / "bilgi.json").read_text(encoding="utf-8"))
+        self.assertEqual(bilgi["sira"], 7)
+        self.assertEqual(bilgi["dosya"], "odev.pdf")
+        # Kayıt kalır: aynı iş yeniden indirilmez, açılışta tabloya gelmez
+        self.assertTrue(self.yerel.var_mi("a" * 32))
+        self.assertEqual(self.yerel.kayit("a" * 32)["durum"], "silindi")
+        self.assertEqual(self.yerel.bekleyenler(), [])
+        yeniden = yerel_kayit.YerelKayit(self.kok)
+        self.assertEqual(yeniden.kayit("a" * 32)["durum"], "silindi")
+        self.assertEqual(yeniden.bekleyenler(), [])
+
+    def test_sunucudan_silme_tekrari_surer(self):
+        self._indirilmis_is("b" * 32, silindi=False)
+        self.yerel.silinenlere_tasi("b" * 32)
+        self.assertIn("b" * 32, self.yerel.silinmemisler())
+
+    def test_bilinmeyen_is_hata_vermez(self):
+        self.assertIsNone(self.yerel.silinenlere_tasi("c" * 32))
+
+    def test_yedi_gunden_eskiler_temizlenir(self):
+        from datetime import datetime, timedelta
+        simdi = datetime(2026, 11, 20, 12, 0, 0)
+        self._indirilmis_is("d" * 32, sira=1)
+        self._indirilmis_is("e" * 32, sira=2)
+        eski = self.yerel.silinenlere_tasi(
+            "d" * 32, simdi=simdi - timedelta(days=8))
+        yeni = self.yerel.silinenlere_tasi(
+            "e" * 32, simdi=simdi - timedelta(days=1))
+        self.assertEqual(self.yerel.silinenleri_temizle(simdi=simdi), 1)
+        self.assertFalse(eski.exists())
+        self.assertTrue(yeni.exists())
+
+    def test_temizlik_klasor_yokken_sifir(self):
+        self.assertEqual(self.yerel.silinenleri_temizle(), 0)
+
+
+
+class IkiBilgisayarTestleri(unittest.TestCase):
+    """C3: aynı dükkânda iki bilgisayar aynı anda yoklasa da iş tek
+    bilgisayara düşer (gerçek yerel sunucu, iki cihaz anahtarı)."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name)
+        self.ayarlar = dict(sunucu.VARSAYILAN_AYARLAR)
+        self.ayarlar.update({"saatlik_ip_limiti": 100})
+        self.depo = sunucu.Depo(self.ayarlar, kok=self.kok)
+        self.sunucu = sunucu.UygulamaSunucusu(
+            "127.0.0.1", 0, self.depo, self.ayarlar)
+        self.port = self.sunucu.server_address[1]
+        threading.Thread(target=self.sunucu.serve_forever,
+                         daemon=True).start()
+        self.dukkan_id = self.depo.dukkan_kaydet(
+            "Deneme", "d@ornek.com", "dukkan-sifresi-1", "+90 533 0000000",
+            "Gazimağusa")
+        self.depo.dukkan_durum_ayarla(self.dukkan_id, "onayli")
+        self.kod = self.depo.dukkan_getir(self.dukkan_id)["kod"]
+
+    def tearDown(self):
+        self.sunucu._temizlik_dur = False
+        self.sunucu.shutdown()
+        self.sunucu.server_close()
+        self.gecici.cleanup()
+
+    def _yukle(self, ad):
+        sinir = "----t" + uuid.uuid4().hex
+        govde = (
+            f"--{sinir}\r\nContent-Disposition: form-data; name=\"dosya\"; "
+            f"filename=\"{ad}\"\r\nContent-Type: application/pdf\r\n\r\n"
+        ).encode() + PDF + f"\r\n--{sinir}--\r\n".encode()
+        baglanti = http.client.HTTPConnection("127.0.0.1", self.port,
+                                              timeout=10)
+        baglanti.request("POST", f"/api/d/{self.kod}/yukle", govde, {
+            "Content-Type": f"multipart/form-data; boundary={sinir}"})
+        cevap = baglanti.getresponse()
+        cevap.read()
+        baglanti.close()
+        self.assertEqual(cevap.status, 200)
+
+    def _bilgisayar(self, ad):
+        anahtar = self.depo.anahtar_yenile(self.dukkan_id, ad)
+        istemci = sunucu_istemci.Istemci(f"http://127.0.0.1:{self.port}",
+                                         anahtar)
+        yerel = yerel_kayit.YerelKayit(self.kok / ad)
+        return sunucu_senkron.IsSenkronu(istemci, yerel)
+
+    def test_es_zamanli_yoklamada_is_tek_bilgisayara_duser(self):
+        bilgisayarlar = [self._bilgisayar("kasa"), self._bilgisayar("arka")]
+        for i in range(3):
+            self._yukle(f"odev{i}.pdf")
+        sonuclar = [None, None]
+
+        def yokla(sira):
+            sonuclar[sira] = bilgisayarlar[sira].yokla()
+
+        isler = [threading.Thread(target=yokla, args=(i,)) for i in range(2)]
+        for is_ in isler:
+            is_.start()
+        for is_ in isler:
+            is_.join(timeout=20)
+        # Tam olarak bir bilgisayar iş alan; bütün işler yalnız ona düştü
+        roller = sorted(bool(s["alici"]) for s in sonuclar)
+        self.assertEqual(roller, [False, True])
+        alan = next(s for s in sonuclar if s["alici"])
+        almayan = next(s for s in sonuclar if not s["alici"])
+        self.assertEqual(len(alan["yeni"]), 3)
+        self.assertEqual(almayan["yeni"], [])
+        # İkinci turda da iş alan değişmez, iş tekrar düşmez
+        ikinci = [b.yokla() for b in bilgisayarlar]
+        self.assertEqual(sum(len(s["yeni"]) for s in ikinci), 0)
+        self.assertEqual(self.depo.isler, {})
+
+
 if __name__ == "__main__":
     unittest.main()

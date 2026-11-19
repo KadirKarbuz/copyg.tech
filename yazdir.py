@@ -118,8 +118,12 @@ def sumatra_ayarlari(satir, yatay=False):
         kopya = int(satir.get("kopya") or 1)
     except (TypeError, ValueError):
         kopya = 1
+    kopya = max(1, kopya)
+    # Kopya sayısı 1 olsa da açıkça gönderilir: komutta yoksa SumatraPDF,
+    # PDF'in kendi baskı tercihindeki (/ViewerPreferences NumCopies) ya da
+    # sürücünün varsayılan kopya sayısını kullanır.
+    parcalar.append(f"{kopya}x")
     if kopya > 1:
-        parcalar.append(f"{kopya}x")
         # Kopyalar sayfa sayfa değil, dosya dosya çıksın
         parcalar.append("collate")
     return ",".join(parcalar)

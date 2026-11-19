@@ -172,6 +172,46 @@ def satir_degerleri(satir):
     return sayac.satir_listeye_cevir(satir)
 
 
+def silme_uyarisi(satirlar):
+    """Silinecek satırlarda siteden gelmiş, basılmamış iş varsa uyarı metni.
+
+    Bu işlerin sunucudaki kopyası indirilir indirilmez silindiği için
+    tablodan silinen dosya geri gelmez; dosya birkaç gün `silinenler`
+    klasöründe saklanır. "Sunucudan alınamadı" yer tutucuları (dosyası
+    olmayan, sunucuda bekleyen işler) ve basılmış işler sayılmaz.
+    Uyarı gerekmiyorsa "" döner.
+    """
+    risk = [s for s in satirlar
+            if s.get("sunucu_id") and not s.get("basildi")
+            and s.get("durum") != "Sunucudan alınamadı"]
+    if not risk:
+        return ""
+    siralar = ", ".join(str(s.get("sira") or "-") for s in risk[:10])
+    if len(risk) > 10:
+        siralar += "…"
+    return (f"{len(risk)} iş siteden geldi ve henüz basılmadı (sıra "
+            f"{siralar}). Bu dosyaların sunucudaki kopyası artık yok.\n\n"
+            f"Silerseniz dosyalar {yerel_kayit.SILINENLER_GUN} gün "
+            f"'silinenler' klasöründe durur (\"Silinenler\" düğmesi), sonra "
+            f"tamamen silinir.")
+
+
+def qr_engeli(dukkan_sayfasi, giris_var):
+    """QR basılamıyorsa nedenini söyleyen metin; basılabiliyorsa "".
+
+    QR yalnız dükkânın kendi sayfasına (siteden gelen `/d/<kod>` adresi)
+    gider; ana adres başka (varsayılan) dükkânın sayfası olabilir.
+    """
+    if dukkan_sayfasi:
+        return ""
+    if not giris_var:
+        return ("QR kod dükkânınızın kendi sayfasına gider. Önce Ayarlar → "
+                "Sunucu bölümünden dükkân girişi yapın.")
+    return ("Dükkânınızın sayfa adresi siteden henüz alınamadı. İnternet "
+            "bağlantısını kontrol edip biraz sonra yeniden deneyin. QR'ı "
+            "sitedeki dükkân panelinden de basabilirsiniz.")
+
+
 # ---------------------------------------------------------------------------
 # ANA PENCERE
 # ---------------------------------------------------------------------------
@@ -229,6 +269,14 @@ class Uygulama:
         self._senkron_dur = threading.Event()
         self._sunucu_durumu = None      # aynı çevrimdışı mesajı tekrarlamama
         self.dukkan_adi = None          # /api/dukkan yanıtından gelen ad
+        # Dükkânın müşteri sayfası (QR buraya gider); siteden alınır
+        self.dukkan_sayfasi = None
+        self._dukkan_bilgisi_tamam = False
+        self._dukkan_kilidi = threading.Lock()
+        # Bu bilgisayar dükkânın "iş alan" bilgisayarı mı (sunucu söyler;
+        # bilinmiyorsa None). Siteden gelen işi ve fiyatları yalnız o yönetir.
+        self.is_alici = None
+        self.alici_cihaz = None
 
         self._arayuz_kur()
         self._gorunumu_uygula()
@@ -398,6 +446,9 @@ class Uygulama:
                    command=self.qr_cikti).pack(side="left", padx=6, pady=6)
         ttk.Button(alt, text="Fiyatları Yenile",
                    command=self.fiyatlari_yenile).pack(side="left", pady=6)
+        ttk.Button(alt, text="Silinenler",
+                   command=self.silinenleri_ac).pack(side="left", padx=6,
+                                                      pady=6)
         self.durum_degiskeni = tk.StringVar(value="Hazır")
         ttk.Label(alt, textvariable=self.durum_degiskeni).pack(side="right", pady=6)
 
@@ -511,9 +562,14 @@ class Uygulama:
             self.sunucu_durum_degiskeni.set(
                 "Siteye gönderilemedi: sunucu bağlantısı yok.")
             return
-        fiyatlar = ayar_yonetimi.fiyat_gonderisi(self.fiyatlar)
+        # Fiyatların kaynağı iş alan bilgisayardır; öteki bilgisayar
+        # fiyat göndermez (sunucu da reddeder).
+        fiyatlar = (None if self.is_alici is False
+                    else ayar_yonetimi.fiyat_gonderisi(self.fiyatlar))
         hizmetler = (ayar_yonetimi.hizmet_gonderisi(self.ayarlar)
                      if hizmetler_gonder else None)
+        if fiyatlar is None and hizmetler is None:
+            return
         threading.Thread(target=self._sunucu_bildirim_isi,
                          args=(self.istemci, fiyatlar, hizmetler),
                          daemon=True).start()
@@ -521,15 +577,20 @@ class Uygulama:
     def _sunucu_bildirim_isi(self, istemci, fiyatlar, hizmetler=None,
                              deneme=3):
         son_hata = None
+        gonderilen = []
+        if fiyatlar is not None:
+            gonderilen.append("Fiyatlar")
+        if hizmetler is not None:
+            gonderilen.append("hizmetler" if gonderilen else "Hizmetler")
         for deneme_no in range(1, deneme + 1):
             try:
-                istemci.fiyatlari_gonder(fiyatlar)
+                if fiyatlar is not None:
+                    istemci.fiyatlari_gonder(fiyatlar)
                 if hizmetler is not None:
                     istemci.hizmetleri_gonder(hizmetler)
-                mesaj = ("Fiyatlar ve hizmetler siteye gönderildi."
-                         if hizmetler is not None
-                         else "Fiyatlar siteye gönderildi.")
-                self.sonuc_kuyrugu.put(("sunucu_durum", mesaj))
+                self.sonuc_kuyrugu.put(
+                    ("sunucu_durum",
+                     " ve ".join(gonderilen) + " siteye gönderildi."))
                 return
             except sunucu_istemci.YetkiHatasi as e:
                 self.sonuc_kuyrugu.put(
@@ -537,9 +598,17 @@ class Uygulama:
                      "Siteye gönderilemedi: "
                      + self._yetki_hatasi_metni(e)))
                 return
-            except (sunucu_istemci.SunucuHatasi,
-                    sunucu_istemci.BaglantiHatasi) as e:
-                son_hata = getattr(e, "mesaj", None) or str(e)
+            except sunucu_istemci.SunucuHatasi as e:
+                if e.kod == 409:
+                    # Bu bilgisayar iş alan değil: tekrar denemenin anlamı yok
+                    self.sonuc_kuyrugu.put(
+                        ("sunucu_durum", f"Siteye gönderilmedi: {e.mesaj}"))
+                    return
+                son_hata = e.mesaj
+                if deneme_no < deneme:
+                    self._senkron_dur.wait(2 * deneme_no)
+            except sunucu_istemci.BaglantiHatasi as e:
+                son_hata = str(e)
                 if deneme_no < deneme:
                     self._senkron_dur.wait(2 * deneme_no)
         self.sonuc_kuyrugu.put(
@@ -640,9 +709,13 @@ class Uygulama:
 
     def _sunucu_durum_metni(self):
         """Bağlantı durumu yazısı; dükkan adı alındıysa onu da gösterir."""
-        if self.dukkan_adi:
-            return f"Sunucu bağlı — dükkan: {self.dukkan_adi}"
-        return "Sunucu bağlı."
+        metin = (f"Sunucu bağlı — dükkan: {self.dukkan_adi}"
+                 if self.dukkan_adi else "Sunucu bağlı.")
+        if self.is_alici is False:
+            metin += (f" Bu bilgisayar siteden iş almıyor; işleri "
+                      f"'{self.alici_cihaz or 'başka bir bilgisayar'}' "
+                      f"alıyor (dükkân panelinden değiştirilir).")
+        return metin
 
     def _sunucu_kur(self):
         """Sunucu adresi ve anahtarı varsa yoklama iş parçacığını başlatır."""
@@ -665,8 +738,6 @@ class Uygulama:
                          daemon=True).start()
         threading.Thread(target=self._dukkan_bilgisi_isi,
                          args=(self.istemci,), daemon=True).start()
-        threading.Thread(target=self._baslangic_bildirimi_isi,
-                         args=(self.istemci,), daemon=True).start()
 
     def _sunucu_yeniden_kur(self):
         """Adres/anahtar/yoklama değiştiğinde yoklamayı yeniden başlatır."""
@@ -675,6 +746,10 @@ class Uygulama:
         self.istemci = None
         self.senkron = None
         self.dukkan_adi = None
+        self.dukkan_sayfasi = None
+        self._dukkan_bilgisi_tamam = False
+        self.is_alici = None
+        self.alici_cihaz = None
         self._sunucu_durumu = None
         self._sunucu_kur()
 
@@ -691,6 +766,12 @@ class Uygulama:
         self._sunucu_yeniden_kur()
         ad = (dukkan or {}).get("ad") or ""
         self.dukkan_adi = ad or None
+        self.dukkan_sayfasi = (
+            sunucu_istemci.dukkan_sayfasi(dukkan, adres) or None)
+        alici = (dukkan or {}).get("is_alici")
+        if isinstance(alici, bool):
+            self.is_alici = alici
+            self.alici_cihaz = (dukkan or {}).get("alici_cihaz") or None
         if ad:
             self.sunucu_durum_degiskeni.set(self._sunucu_durum_metni())
         self.durum_degiskeni.set("Dükkan girişi yapıldı.")
@@ -702,6 +783,10 @@ class Uygulama:
         self.istemci = None
         self.senkron = None
         self.dukkan_adi = None
+        self.dukkan_sayfasi = None
+        self._dukkan_bilgisi_tamam = False
+        self.is_alici = None
+        self.alici_cihaz = None
         self._sunucu_durumu = None
         self.ayarlar["sunucu_anahtari"] = ""
         self.sunucu_durum_degiskeni.set(
@@ -709,18 +794,50 @@ class Uygulama:
         self.durum_degiskeni.set("Dükkan çıkışı yapıldı.")
 
     def _dukkan_bilgisi_isi(self, istemci):
-        """Dükkan adını ve hizmet ayarlarını siteden okur (bir kez).
+        """Dükkan adını, sayfa adresini ve hizmet ayarlarını siteden okur.
 
+        Açılışta bir kez; açılışta sunucuya ulaşılamadıysa bağlantı
+        gelince yeniden. Aynı anda yalnız bir tane çalışır.
         Hizmet/açık/duyuru site panelinden de değişebilir; açılışta site
         kaynak kabul edilir ve ayarlar.json'a yazılır. Program kendi eski
         değerlerini siteye geri göndermez.
         """
+        if not self._dukkan_kilidi.acquire(blocking=False):
+            return
+        try:
+            self._dukkan_bilgisini_al(istemci)
+        finally:
+            self._dukkan_kilidi.release()
+
+    def _dukkan_bilgisini_al(self, istemci):
         try:
             bilgi = istemci.dukkan_bilgisi()
         except Exception:
             return
+        if istemci is not self.istemci:
+            return  # bu arada çıkış ya da yeniden giriş yapıldı
+        self._dukkan_bilgisi_tamam = True
         ad = bilgi.get("ad") or ""
         self.sonuc_kuyrugu.put(("dukkan_adi", ad))
+        self.sonuc_kuyrugu.put(
+            ("dukkan_sayfasi",
+             sunucu_istemci.dukkan_sayfasi(bilgi, istemci.adres)))
+        alici = bilgi.get("is_alici")
+        if isinstance(alici, bool):
+            self.sonuc_kuyrugu.put(
+                ("alici_durumu", (alici, bilgi.get("alici_cihaz") or None)))
+        self._site_hizmetlerini_al(bilgi)
+        # Fiyatların kaynağı iş alan bilgisayardır: o gönderir, öteki
+        # bilgisayarlar siteden alır (kasada her bilgisayar aynı tutarı
+        # görsün). Rolü bilinmeyen (eski sunucu) bugünkü gibi gönderir.
+        if alici is False:
+            self._siteden_fiyatlari_al(bilgi)
+        else:
+            self._sunucu_bildirim_isi(
+                istemci, ayar_yonetimi.fiyat_gonderisi(self.fiyatlar))
+
+    def _site_hizmetlerini_al(self, bilgi):
+        """Hizmet/açık/duyuru siteden okunup ayarlar.json'a yazılır."""
         degisiklik = ayar_yonetimi.site_hizmet_ayarlari(
             bilgi, self.ayarlar.get("hizmetler"))
         if not degisiklik:
@@ -734,16 +851,26 @@ class Uygulama:
             return
         self.ayarlar.update(degisiklik)
 
-    def _baslangic_bildirimi_isi(self, istemci):
-        """Açılışta yalnız fiyatları siteye bildirir (yeniden dener)."""
-        self._sunucu_bildirim_isi(
-            istemci, ayar_yonetimi.fiyat_gonderisi(self.fiyatlar))
+    def _siteden_fiyatlari_al(self, bilgi):
+        """İş almayan bilgisayar: fiyatları iş alan bilgisayardan (site) alır."""
+        yeni = ayar_yonetimi.site_fiyatlari(bilgi, self.fiyatlar)
+        if yeni is None:
+            return
+        try:
+            kayitli = self.ayar_deposu.fiyatlari_kaydet(yeni)
+        except (ayar_yonetimi.AyarHatasi, OSError) as e:
+            self.sonuc_kuyrugu.put(
+                ("sunucu_durum",
+                 f"Sitedeki fiyatlar bu bilgisayara yazılamadı: {e}"))
+            return
+        self.sonuc_kuyrugu.put(("fiyatlar_siteden", kayitli))
 
     def _sunucu_yoklama_isi(self, dur=None):
         """Arka plan: yeni işleri indirir, doğrular, sunucudan siler."""
         dur = dur or self._senkron_dur
         senkron = self.senkron
         saniye = max(1, int(self.ayarlar.get("sunucu_yoklama_saniye") or 3))
+        son_rol = None
         while not dur.is_set():
             try:
                 sonuc = senkron.yokla()
@@ -784,6 +911,21 @@ class Uygulama:
                 self._sunucu_durumu = "cevrimici"
                 self.sonuc_kuyrugu.put(("sunucu_durum",
                                             self._sunucu_durum_metni()))
+                if not self._dukkan_bilgisi_tamam:
+                    threading.Thread(target=self._dukkan_bilgisi_isi,
+                                     args=(senkron.istemci,),
+                                     daemon=True).start()
+            rol = (sonuc.get("alici"), sonuc.get("alici_cihaz"))
+            if rol[0] is not None and rol != son_rol:
+                self.sonuc_kuyrugu.put(("alici_durumu", rol))
+                if son_rol is not None and rol[0] != son_rol[0]:
+                    # Panelden iş alan bilgisayar değişti: fiyat kaynağı da
+                    # değişir (gönder ya da siteden al).
+                    self._dukkan_bilgisi_tamam = False
+                    threading.Thread(target=self._dukkan_bilgisi_isi,
+                                     args=(senkron.istemci,),
+                                     daemon=True).start()
+                son_rol = rol
             for kayit in sonuc["yeni"]:
                 self.sonuc_kuyrugu.put(("sunucu_is", kayit))
             for kayit in sonuc.get("alinamayan", []):
@@ -795,6 +937,10 @@ class Uygulama:
     def _bekleyen_yerel_isleri_yukle(self):
         """Program kapalıyken indirilmiş, henüz basılmamış işleri tabloya koyar."""
         self.yerel.basilan_dosyalari_temizle()
+        try:
+            self.yerel.silinenleri_temizle()
+        except OSError:
+            pass  # temizlik yapılamadı diye açılış durmaz
         for kayit in self.yerel.bekleyenler():
             self._sunucudan_is_ekle(kayit)
 
@@ -962,34 +1108,67 @@ class Uygulama:
             word.kapat()  # Word açıksa arkada açık kalmasın
 
     def _kuyruk_isle(self):
-        """Sayıcıdan gelen sonuçları pencereye işler."""
+        """Arka plan işlerinden gelen sonuçları pencereye işler.
+
+        Bir mesajın işlenmesi hata verse de sıradaki mesajlar işlenir ve
+        döngü yeniden kurulur; yoksa tek bir hatadan sonra pencere bir daha
+        güncellenmez (sayım sonuçları, siteden gelen işler görünmez).
+        """
         try:
             while True:
-                tur, veri = self.sonuc_kuyrugu.get_nowait()
-                if tur == "durum":
-                    self.durum_degiskeni.set(veri)
-                elif tur == "satir":
-                    self._sayim_sonucu(veri)
-                elif tur == "yazdirma":
-                    self.yazdirma_durumu.set(veri)
-                elif tur == "yazdirma_bitti":
-                    self._yazdirma_bitti(*veri)
-                elif tur == "yazicilar":
-                    self._yazicilari_isle(veri)
-                elif tur == "sunucu_is":
-                    self._sunucudan_is_ekle(veri)
-                elif tur == "sunucu_alinamadi":
-                    self._sunucudan_alinamadi(veri)
-                elif tur == "sunucu_durum":
-                    self.sunucu_durum_degiskeni.set(veri)
-                elif tur == "dukkan_adi":
-                    self.dukkan_adi = veri or None
-                    if self._sunucu_durumu == "cevrimici":
-                        self.sunucu_durum_degiskeni.set(
-                            self._sunucu_durum_metni())
-        except queue.Empty:
-            pass  # kuyruk boş, sonra yine bakarız
-        self.kok.after(100, self._kuyruk_isle)
+                try:
+                    tur, veri = self.sonuc_kuyrugu.get_nowait()
+                except queue.Empty:
+                    break  # kuyruk boş, sonra yine bakarız
+                try:
+                    self._mesaji_isle(tur, veri)
+                except Exception as hata:  # tek mesaj pencereyi durdurmasın
+                    self._kuyruk_hatasi(tur, hata)
+        finally:
+            try:
+                self.kok.after(100, self._kuyruk_isle)
+            except tk.TclError:
+                pass  # pencere kapandı
+
+    def _mesaji_isle(self, tur, veri):
+        """Kuyruktan gelen tek bir mesajı pencereye uygular."""
+        if tur == "durum":
+            self.durum_degiskeni.set(veri)
+        elif tur == "satir":
+            self._sayim_sonucu(veri)
+        elif tur == "yazdirma":
+            self.yazdirma_durumu.set(veri)
+        elif tur == "yazdirma_bitti":
+            self._yazdirma_bitti(*veri)
+        elif tur == "yazicilar":
+            self._yazicilari_isle(veri)
+        elif tur == "sunucu_is":
+            self._sunucudan_is_ekle(veri)
+        elif tur == "sunucu_alinamadi":
+            self._sunucudan_alinamadi(veri)
+        elif tur == "sunucu_durum":
+            self.sunucu_durum_degiskeni.set(veri)
+        elif tur == "dukkan_sayfasi":
+            self.dukkan_sayfasi = veri or None
+        elif tur == "alici_durumu":
+            self.is_alici, self.alici_cihaz = veri
+            if self._sunucu_durumu == "cevrimici":
+                self.sunucu_durum_degiskeni.set(self._sunucu_durum_metni())
+        elif tur == "fiyatlar_siteden":
+            self.fiyatlar = veri
+            self._fiyatlari_uygula()
+            self.durum_degiskeni.set(
+                "Fiyatlar iş alan bilgisayardan (site) alındı.")
+        elif tur == "dukkan_adi":
+            self.dukkan_adi = veri or None
+            if self._sunucu_durumu == "cevrimici":
+                self.sunucu_durum_degiskeni.set(
+                    self._sunucu_durum_metni())
+
+    def _kuyruk_hatasi(self, tur, hata):
+        """İşlenemeyen mesajı durum satırında söyler (sessiz kalmaz)."""
+        self.durum_degiskeni.set(
+            f"Beklenmeyen sorun ({tur}): {type(hata).__name__}: {hata}")
 
     def _sayim_sonucu(self, satir):
         """Sayımı biten bir satırı tabloda ve toplamlarda günceller."""
@@ -1040,6 +1219,11 @@ class Uygulama:
             messagebox.showinfo("Seçim yok",
                                 "Önce tablodan en az bir dosya seçin.")
             return
+        uyari = silme_uyarisi(
+            [self.iid_mapla[i] for i in secim if i in self.iid_mapla])
+        if uyari and not messagebox.askyesno(
+                "Basılmamış iş", uyari + "\n\nYine de silinsin mi?"):
+            return
         for iid in secim:
             satir = self.iid_mapla.pop(iid, None)
             if satir:
@@ -1047,33 +1231,59 @@ class Uygulama:
                 self.ekli_yollar.discard(yol_anahtari(satir["tam_yol"]))
                 if satir in self.satirlar:
                     self.satirlar.remove(satir)
-                # Sunucu işi listeden çıkarıldıysa yerel kopyası da gitsin
                 if satir.get("sunucu_id"):
                     self.sunucu_idler.discard(satir["sunucu_id"])
                     self.alinamayan_satirlar.pop(satir["sunucu_id"], None)
-                    self.yerel.sil(satir["sunucu_id"])
+                    self._sunucu_isini_birak(satir)
             self.tablo.delete(iid)
         self._toplamlari_guncelle()
+
+    def _sunucu_isini_birak(self, satir):
+        """Tablodan çıkan site işinin yerel kopyası: basılmışsa silinir,
+        basılmamışsa birkaç gün 'silinenler'de saklanır."""
+        is_id = satir["sunucu_id"]
+        try:
+            if satir.get("basildi"):
+                self.yerel.sil(is_id)
+            else:
+                self.yerel.silinenlere_tasi(is_id)
+        except OSError as hata:
+            self.durum_degiskeni.set(f"Yerel kopya taşınamadı: {hata}")
+
+    def silinenleri_ac(self):
+        """'silinenler' klasörünü dosya gezgininde açar."""
+        klasor = self.yerel.silinenler
+        try:
+            klasor.mkdir(parents=True, exist_ok=True)
+            if hasattr(os, "startfile"):
+                os.startfile(str(klasor))  # Windows
+            else:
+                webbrowser.open(klasor.as_uri())
+        except OSError as hata:
+            messagebox.showerror("Silinenler",
+                                 f"Klasör açılamadı:\n{klasor}\n\n{hata}")
 
     def listeyi_temizle(self):
         """Tablodaki bütün satırları siler (önce sorar)."""
         if not self.satirlar:
             return
-        if not messagebox.askyesno(
-                "Listeyi temizle",
-                "Listedeki TÜM dosyalar silinecek. Emin misiniz?"):
+        soru = "Listedeki TÜM dosyalar silinecek."
+        uyari = silme_uyarisi(self.satirlar)
+        if uyari:
+            soru += "\n\n" + uyari
+        if not messagebox.askyesno("Listeyi temizle",
+                                   soru + "\n\nEmin misiniz?"):
             return
         for satir in self.satirlar:
             if satir.get("sunucu_id"):
-                self.yerel.sil(satir["sunucu_id"])
+                self._sunucu_isini_birak(satir)
         self.tablo.delete(*self.tablo.get_children())
         self.satirlar = []
         self.iid_mapla = {}
         self.ekli_yollar = set()
         self.sunucu_idler = set()
         self.alinamayan_satirlar = {}
-        self.toplam_degiskeni.set("Toplam: —")
-        self.uyari_degiskeni.set("")
+        self._toplamlari_guncelle()  # toplam, kasa özeti ve uyarı boşalır
         self.durum_degiskeni.set("Hazır")
 
     def _secili_satirlar(self):
@@ -1240,9 +1450,8 @@ class Uygulama:
             self.durum_degiskeni.set(
                 "ayarlar.json varsayılanlarla oluşturuldu.")
 
-    def fiyatlari_yenile(self):
-        """fiyatlar.json yeniden okunur ve tüm fiyatlar yeniden hesaplanır."""
-        uyarilar = self._fiyatlari_oku()
+    def _fiyatlari_uygula(self):
+        """Bellekteki fiyatlarla bütün satırları yeniden hesaplar."""
         for satir in self.satirlar:
             satir["renk_uyarisi"] = sayac.renk_uyarisi(satir)
             sayac.hesapla(satir, self.fiyatlar)
@@ -1250,6 +1459,11 @@ class Uygulama:
             self.tablo.item(satir["iid"], values=satir_degerleri(satir),
                             tags=satir_etiketleri(satir))
         self._toplamlari_guncelle()
+
+    def fiyatlari_yenile(self):
+        """fiyatlar.json yeniden okunur ve tüm fiyatlar yeniden hesaplanır."""
+        uyarilar = self._fiyatlari_oku()
+        self._fiyatlari_uygula()
         if uyarilar:
             self._fiyat_uyarilarini_goster()
         else:
@@ -1503,13 +1717,17 @@ class Uygulama:
         self.durum_degiskeni.set(f"CSV kaydedildi: {yol}")
 
     def qr_cikti(self):
-        """Dükkana asılacak QR kodu yazdırılabilir HTML olarak hazırlar."""
-        adres = (self.ayarlar.get("sunucu_adresi") or "").strip()
-        if not adres:
-            messagebox.showwarning(
-                "Adres yok",
-                "ayarlar.json içinde 'sunucu_adresi' boş. Önce sunucu "
-                "adresini yazın.")
+        """Dükkana asılacak QR kodu yazdırılabilir HTML olarak hazırlar.
+
+        QR, dükkânın kendi müşteri sayfasına gider (siteden alınan
+        `/d/<kod>` adresi). Ana adres (`sunucu_adresi`) kullanılmaz: o,
+        başka (varsayılan) dükkânın sayfası olabilir.
+        """
+        adres = self.dukkan_sayfasi
+        giris_var = bool((self.ayarlar.get("sunucu_anahtari") or "").strip())
+        engel = qr_engeli(adres, giris_var)
+        if engel:
+            messagebox.showwarning("QR kod", engel)
             return
         hedef = yerel_kayit.veri_klasoru().parent / "qr_kod.html"
         try:
@@ -1524,6 +1742,7 @@ class Uygulama:
         messagebox.showinfo(
             "QR kod hazır",
             f"QR sayfası açıldı:\n{hedef}\n\n"
+            f"QR'ı okutan müşteri şu sayfaya gider:\n{adres}\n\n"
             "Tarayıcıda Ctrl+P ile kâğıda basıp dükkana asabilirsiniz.")
 
     def pencereyi_kapat(self):

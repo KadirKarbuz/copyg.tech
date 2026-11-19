@@ -691,6 +691,131 @@ class ProgramGirisTestleri(DukkanTemeli):
         self.assertEqual(self.istek("/api/isler", basliklar=anahtar)[0], 401)
 
 
+class IsAlanBilgisayarTestleri(DukkanTemeli):
+    """C3: bir dükkânda siteden gelen işi tek bilgisayar alır.
+
+    İlk bağlanan bilgisayar iş alandır; öteki bilgisayarlar iş listesini
+    boş görür, dosya indiremez, fiyat gönderemez. Panelden değiştirilir;
+    iş alan bilgisayarın bağlantısı kesilirse ilk soran devralır.
+    """
+
+    def program_giris(self, cihaz):
+        kod, veri = self.json_istek("/api/program/giris", {
+            "eposta": "a@ornek.com", "sifre": "dukkan-sifresi-1",
+            "cihaz": cihaz})
+        self.assertEqual(kod, 200, veri)
+        return veri
+
+    def iki_bilgisayar(self):
+        d = self.kaydol()
+        self.onayla(d)
+        a = self.program_giris("Kasa PC")
+        b = self.program_giris("Arka oda")
+        return d, a, b
+
+    def test_ilk_bilgisayar_is_alir(self):
+        _, a, b = self.iki_bilgisayar()
+        self.assertTrue(a["dukkan"]["is_alici"])
+        self.assertFalse(b["dukkan"]["is_alici"])
+        self.assertEqual(b["dukkan"]["alici_cihaz"], "Kasa PC")
+
+    def test_is_iki_bilgisayara_dusmez(self):
+        d, a, b = self.iki_bilgisayar()
+        ka, kb = ({"X-Anahtar": a["anahtar"]}, {"X-Anahtar": b["anahtar"]})
+        self.dukkana_yukle(d, [("odev.pdf", PDF)])
+        kod, liste_b = self.istek("/api/isler", basliklar=kb)
+        self.assertEqual(kod, 200)
+        self.assertEqual(liste_b["isler"], [])
+        self.assertFalse(liste_b["is_alici"])
+        self.assertEqual(liste_b["alici_cihaz"], "Kasa PC")
+        _, liste_a = self.istek("/api/isler", basliklar=ka)
+        self.assertTrue(liste_a["is_alici"])
+        self.assertEqual([i["ad"] for i in liste_a["isler"]], ["odev.pdf"])
+        is_id = liste_a["isler"][0]["id"]
+        kod, veri = self.istek(f"/api/is/{is_id}/dosya", basliklar=kb)
+        self.assertEqual(kod, 409)
+        self.assertIn("Kasa PC", veri["hata"])
+        self.assertEqual(self.istek(f"/api/is/{is_id}/dosya",
+                                    basliklar=ka)[0], 200)
+
+    def test_silme_her_bilgisayardan_yapilabilir(self):
+        # Bilgisayar iş alan olmaktan çıkmadan önce indirdiği işi
+        # sunucudan silebilmeli; yoksa yeni iş alan bilgisayar aynı işi
+        # bir daha indirir.
+        d, a, b = self.iki_bilgisayar()
+        self.dukkana_yukle(d, [("odev.pdf", PDF)])
+        _, liste = self.istek("/api/isler",
+                              basliklar={"X-Anahtar": a["anahtar"]})
+        is_id = liste["isler"][0]["id"]
+        kod, _ = self.istek(f"/api/is/{is_id}", yontem="DELETE",
+                            basliklar={"X-Anahtar": b["anahtar"]})
+        self.assertEqual(kod, 200)
+
+    def test_fiyati_yalniz_is_alan_gonderir(self):
+        _, a, b = self.iki_bilgisayar()
+        fiyatlar = {"tek_yuz": 1, "tek_yuz_renkli": 5, "cift_yuz": 1.5,
+                    "cift_yuz_renkli": 8, "dosya_tamami_renkli": False}
+        kod, veri = self.json_istek("/api/dukkan/fiyatlar", fiyatlar,
+                                    yontem="PUT",
+                                    basliklar={"X-Anahtar": b["anahtar"]})
+        self.assertEqual(kod, 409, veri)
+        kod, veri = self.json_istek("/api/dukkan/fiyatlar", fiyatlar,
+                                    yontem="PUT",
+                                    basliklar={"X-Anahtar": a["anahtar"]})
+        self.assertEqual(kod, 200, veri)
+
+    def test_dukkan_bilgisi_rolu_soyler(self):
+        _, a, b = self.iki_bilgisayar()
+        _, va = self.istek("/api/dukkan", basliklar={"X-Anahtar": a["anahtar"]})
+        _, vb = self.istek("/api/dukkan", basliklar={"X-Anahtar": b["anahtar"]})
+        self.assertTrue(va["dukkan"]["is_alici"])
+        self.assertFalse(vb["dukkan"]["is_alici"])
+        self.assertEqual(vb["dukkan"]["alici_cihaz"], "Kasa PC")
+
+    def test_panelden_is_alan_degistirilir(self):
+        d, a, b = self.iki_bilgisayar()
+        e = self.hazir_dukkan("Dükkan B", "b@ornek.com")
+        cihazlar = self.depo.cihazlar(d["id"])
+        self.assertEqual([c["is_alir"] for c in cihazlar], [1, 0])
+        b_id = cihazlar[1]["id"]
+        yol = f"/api/panel/cihaz/{b_id}/alici"
+        # CSRF'siz ve başka dükkânın oturumuyla olmaz
+        self.assertEqual(self.json_istek(yol, {}, basliklar={
+            "Cookie": d["oturum"]["Cookie"]})[0], 403)
+        self.assertEqual(self.json_istek(yol, {},
+                                         basliklar=e["oturum"])[0], 404)
+        self.assertEqual(self.json_istek(yol, {},
+                                         basliklar=d["oturum"])[0], 200)
+        self.dukkana_yukle(d, [("odev.pdf", PDF)])
+        _, liste_a = self.istek("/api/isler",
+                                basliklar={"X-Anahtar": a["anahtar"]})
+        _, liste_b = self.istek("/api/isler",
+                                basliklar={"X-Anahtar": b["anahtar"]})
+        self.assertEqual(liste_a["isler"], [])
+        self.assertEqual(len(liste_b["isler"]), 1)
+        _, panel = self.istek("/api/panel", basliklar=d["oturum"])
+        self.assertEqual([c["is_alir"] for c in panel["cihazlar"]], [0, 1])
+
+    def test_is_alan_cikinca_ilk_soran_devralir(self):
+        _, a, b = self.iki_bilgisayar()
+        self.json_istek("/api/program/cikis", {},
+                        basliklar={"X-Anahtar": a["anahtar"]})
+        _, liste_b = self.istek("/api/isler",
+                                basliklar={"X-Anahtar": b["anahtar"]})
+        self.assertTrue(liste_b["is_alici"])
+
+    def test_eski_veritabanina_sutun_eklenir(self):
+        db = sqlite3.connect(str(self.depo.veri / "copyg.db"))
+        db.execute("ALTER TABLE program_anahtar DROP COLUMN is_alir")
+        db.commit()
+        db.close()
+        yeni = sunucu.Depo(self.ayarlar, kok=self.kok)
+        sutunlar = {s["name"] for s in yeni._hepsi(
+            "PRAGMA table_info(program_anahtar)")}
+        self.assertIn("is_alir", sutunlar)
+        yeni.db.close()
+
+
 class ProgramSayfasiTestleri(DukkanTemeli):
     def test_paket_yokken_yakinda(self):
         self.assertEqual(self.istek("/program")[0], 200)

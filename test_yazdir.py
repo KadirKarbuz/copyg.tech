@@ -24,8 +24,9 @@ class AyarMetniTestleri(unittest.TestCase):
     def test_tek_yuz_siyah_beyaz_a4(self):
         satir = {"baski": "Tek Yüz", "renk_modu": "Siyah-Beyaz",
                  "kagit": "A4", "kopya": 1}
+        # 1 kopya da açıkça gider (C2): "1x"
         self.assertEqual(yazdir.sumatra_ayarlari(satir),
-                         "simplex,fit,monochrome,paper=A4")
+                         "simplex,fit,monochrome,paper=A4,1x")
 
     def test_cift_yuz_renkli_a3_uc_kopya(self):
         satir = {"baski": "Çift Yüz", "renk_modu": "Renkli",
@@ -37,6 +38,24 @@ class AyarMetniTestleri(unittest.TestCase):
         satir = {"baski": "Çift Yüz", "renk_modu": "Siyah-Beyaz",
                  "kagit": "A4", "kopya": 1}
         self.assertNotIn("collate", yazdir.sumatra_ayarlari(satir))
+
+    def test_tek_kopyada_da_kopya_sayisi_gider(self):
+        # SumatraPDF, komutta kopya yoksa PDF'in kendi baskı tercihindeki
+        # (/ViewerPreferences NumCopies) ya da sürücünün varsayılan kopya
+        # sayısını kullanır. 1 kopya da açıkça "1x" olarak gitmeli.
+        satir = {"baski": "Tek Yüz", "renk_modu": "Siyah-Beyaz",
+                 "kagit": "A4", "kopya": 1}
+        parcalar = yazdir.sumatra_ayarlari(satir).split(",")
+        self.assertIn("1x", parcalar)
+
+    def test_gecersiz_kopya_bir_sayilir(self):
+        for kopya in (0, -3, None, "abc", ""):
+            with self.subTest(kopya=kopya):
+                satir = {"baski": "Tek Yüz", "renk_modu": "Siyah-Beyaz",
+                         "kagit": "A4", "kopya": kopya}
+                parcalar = yazdir.sumatra_ayarlari(satir).split(",")
+                self.assertIn("1x", parcalar)
+                self.assertNotIn("collate", parcalar)
 
     def test_yatay_cift_yuz_kisa_kenardan(self):
         # Yatay sayfada arka yüz baş aşağı çıkmasın: duplexshort

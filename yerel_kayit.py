@@ -17,10 +17,12 @@ import json
 import shutil
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 VERI_KLASORU = "program_verisi"
+# Tablodan silinen basılmamış site işlerinin dosyaları bu kadar gün saklanır
+SILINENLER_GUN = 7
 
 
 def veri_klasoru(taban=None):
@@ -39,6 +41,7 @@ class YerelKayit:
     def __init__(self, kok=None):
         self.klasor = veri_klasoru(kok)
         self.dosyalar = self.klasor / "dosyalar"
+        self.silinenler = self.klasor / "silinenler"
         self.is_dosyasi = self.klasor / "gelen_isler.json"
         self.log_dosyasi = self.klasor / "baski_kayitlari.log"
         # Sunucu yoklama iş parçacığı ile pencere aynı anda yazar
@@ -142,6 +145,74 @@ class YerelKayit:
             for is_id, kayit in self.isler.items():
                 if kayit.get("durum") != "bekliyor":
                     shutil.rmtree(self.dosyalar / is_id, ignore_errors=True)
+
+    def silinenlere_tasi(self, is_id, simdi=None):
+        """Basılmamış site işini tablodan kaldırırken dosyasını saklar.
+
+        Sunucudaki kopya zaten silinmiş olduğu için dosya kaybolmasın diye
+        `silinenler/<tarih>_sira<N>_<id>` klasörüne taşınır (yanında
+        `bilgi.json`); `silinenleri_temizle` 7 gün sonra siler. Kayıt
+        silinmez, durumu "silindi" olur: aynı iş yeniden indirilmez,
+        açılışta tabloya gelmez ve sunucudan silme gerekiyorsa sürer.
+        Dönüş: taşınan klasör ya da (iş/dosya yoksa) None.
+        """
+        simdi = simdi or datetime.now()
+        with self.kilit:
+            kayit = self.isler.get(is_id)
+            if kayit is None:
+                return None
+            kayit["durum"] = "silindi"
+            kayit["silinme"] = simdi.isoformat(timespec="seconds")
+            self._yaz()
+            kaynak = self.dosyalar / is_id
+            if not kaynak.is_dir():
+                return None
+            self.silinenler.mkdir(parents=True, exist_ok=True)
+            ad = (f"{simdi:%Y%m%d-%H%M%S}_sira{kayit.get('sira') or '-'}_"
+                  f"{is_id[:8]}")
+            hedef = self.silinenler / ad
+            sayi = 1
+            while hedef.exists():
+                sayi += 1
+                hedef = self.silinenler / f"{ad}_{sayi}"
+            shutil.move(str(kaynak), str(hedef))
+            bilgi = {
+                "sira": kayit.get("sira"),
+                "dosya": kayit.get("dosya"),
+                "ayar": kayit.get("ayar"),
+                "tarih": kayit.get("tarih"),
+                "silinme": kayit["silinme"],
+            }
+            (hedef / "bilgi.json").write_text(
+                json.dumps(bilgi, ensure_ascii=False, indent=1),
+                encoding="utf-8")
+            return hedef
+
+    def silinenleri_temizle(self, gun=SILINENLER_GUN, simdi=None):
+        """`silinenler` içinde `gun`den eski klasörleri siler; sayısını döndürür.
+
+        Yaş klasör adındaki tarihten okunur; okunamazsa değişme zamanı.
+        """
+        simdi = simdi or datetime.now()
+        sinir = simdi - timedelta(days=gun)
+        silinen = 0
+        with self.kilit:
+            try:
+                klasorler = [k for k in self.silinenler.iterdir() if k.is_dir()]
+            except OSError:
+                return 0
+            for klasor in klasorler:
+                try:
+                    zaman = datetime.strptime(klasor.name[:15], "%Y%m%d-%H%M%S")
+                except ValueError:
+                    try:
+                        zaman = datetime.fromtimestamp(klasor.stat().st_mtime)
+                    except OSError:
+                        continue
+                if zaman < sinir:
+                    shutil.rmtree(klasor, ignore_errors=True)
+                    silinen += 1
+        return silinen
 
     def sil(self, is_id):
         """İşi ve yerel dosyasını tamamen siler."""
