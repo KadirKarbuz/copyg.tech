@@ -108,6 +108,7 @@
       const enCok = Math.min(belge.numPages, TARAMA_SINIRI);
       s.ilerleme = 0;
       kartGuncelle(s);
+      toplamGuncelle();   // sayfa sayısı belli: siyah-beyaz fiyat artık kesin
       for (let i = 1; i <= enCok; i++) {
         if (s.kaldirildi) return;
         const { tuval, ctx } = await sayfaCiz(belge, i);
@@ -187,7 +188,8 @@
   function dosyaKaldir(s) {
     s.kaldirildi = true;
     s.kucukler.forEach((k) => { if (k.url.startsWith("blob:")) URL.revokeObjectURL(k.url); });
-    if (s.pdf) s.pdf.destroy();
+    // pdf.js 6: belgenin kendi destroy() yöntemi yok; yükleme görevi kapatılır.
+    if (s.pdf) s.pdf.loadingTask.destroy().catch(() => {});
     secilenler = secilenler.filter((x) => x !== s);
     s.kart.remove();
     toplamGuncelle();
@@ -305,20 +307,25 @@
     gonderDurumu();
   }
 
+  // Şu an gönderilse siteye gidecek sayfa bilgisi (tarama bitmediyse eksik).
+  function gonderimBilgisi(s) {
+    return FIYAT.gonderimBilgisi(s.tarama, s.sayfa, s.renkli, s.ayar.renk);
+  }
+
+  // Gösterilen tahmin, gönderilen bilgiyle sunucunun bulacağı tahmindir.
   function dosyaFiyati(s) {
-    return FIYAT.fiyatHesapla(dukkan && dukkan.fiyatlar, s.sayfa, s.renkli,
+    const b = gonderimBilgisi(s);
+    return FIYAT.fiyatHesapla(dukkan && dukkan.fiyatlar, b.sayfa, b.renkli_sayfalar,
       s.ayar.renk, s.ayar.baski, s.ayar.kopya, s.ayar.kagit);
   }
 
   function fiyatGuncelle(s) {
     if (s.hata || !s.parca.fiyat.isConnected) return;
     s.parca.fiyatEtiket.textContent = t("tahmini");
+    const f = dosyaFiyati(s);
     let metin;
-    if (s.tarama === "suruyor") metin = "…";
-    else {
-      const f = dosyaFiyati(s);
-      metin = f === null ? t("fiyat_dukkanda") : para(f);
-    }
+    if (f !== null) metin = para(f);
+    else metin = s.tarama === "suruyor" ? "…" : t("fiyat_dukkanda");
     s.parca.fiyat.textContent = metin;
   }
 
@@ -340,11 +347,13 @@
     gonderDurumu();
   }
 
+  // Sayfa taraması beklenmez: müşteri hemen gönderebilir (tarama yalnız
+  // tahmini fiyat içindir; kesin sayımı dükkân programı yapar).
   function gonderDurumu() {
     const dugme = $("#gonder");
-    const taraniyor = gecerliler().some((s) => s.tarama === "suruyor");
-    dugme.disabled = gonderiliyor || taraniyor || gecerliler().length === 0;
-    dugme.textContent = gonderiliyor ? t("gonderiliyor") : taraniyor ? t("taraniyor_kisa") : t("gonder");
+    const durum = FIYAT.gonderDugmesi(gonderiliyor, gecerliler().length);
+    dugme.disabled = durum.kapali;
+    dugme.textContent = t(durum.metin);
   }
 
   function adim(n) {
@@ -360,10 +369,9 @@
     durumYaz("");
     const form = new FormData();
     liste.forEach((s) => form.append("dosya", s.dosya, s.dosya.name));
-    form.append("ayarlar", JSON.stringify(liste.map((s) => ({
+    form.append("ayarlar", JSON.stringify(liste.map((s) => Object.assign({
       renk: s.ayar.renk, baski: s.ayar.baski, kagit: s.ayar.kagit, kopya: s.ayar.kopya,
-      sayfa: s.sayfa, renkli_sayfalar: s.renkli,
-    }))));
+    }, gonderimBilgisi(s)))));
     const xhr = new XMLHttpRequest();
     const cubuk = $("#ilerleme");
     cubuk.hidden = false;

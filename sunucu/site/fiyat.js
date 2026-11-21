@@ -1,4 +1,4 @@
-// Tahmini fiyat ve sayfa renk taraması.
+// Tahmini fiyat, sayfa renk taraması ve gönderim kuralları.
 // fiyatHesapla, sunucu.py içindeki fiyat_hesapla ile BİREBİR aynı kural ve
 // işlem sırasıdır (testler ikisini karşılaştırır). Birini değiştiren
 // ötekini de değiştirmeli.
@@ -61,8 +61,30 @@
     return false;
   }
 
+  // Gönderilecek sayfa bilgisi. Taraması sürmekte olan dosyanın renkli
+  // sayfa listesi yarımdır, gönderilmez: siyah-beyaz seçimde sayfa sayısı
+  // fiyat için yeter; renkli seçimde tahmin verilmez (fiyatı dükkân hesaplar).
+  function gonderimBilgisi(tarama, sayfa, renkliSayfalar, renk) {
+    if (tarama !== "suruyor") {
+      return { sayfa: sayfa === undefined ? null : sayfa,
+               renkli_sayfalar: renkliSayfalar === undefined ? null : renkliSayfalar };
+    }
+    if (renk === "renkli") return { sayfa: null, renkli_sayfalar: null };
+    return { sayfa: sayfa || null, renkli_sayfalar: null };
+  }
+
+  // "Gönder" düğmesi: tarama beklenmez; yalnız gönderim sürerken ya da
+  // gönderilecek dosya yokken kapalıdır. metin = diller.js anahtarı.
+  function gonderDugmesi(gonderiliyor, dosyaSayisi) {
+    return {
+      kapali: Boolean(gonderiliyor) || !dosyaSayisi,
+      metin: gonderiliyor ? "gonderiliyor" : "gonder",
+    };
+  }
+
   const FIYAT = {
     RENK_ESIGI, RENKLI_ALAN_BINDE, RENK_OLCEGI, gri, fiyatHesapla, pikselRenkliMi,
+    gonderimBilgisi, gonderDugmesi,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = FIYAT;
   else kok.FIYAT = FIYAT;

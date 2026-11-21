@@ -215,7 +215,11 @@ Eski çalışma kopyası `/root/copyg-v4/sunucu` artık kaynak değildir. Kurulu
 - Müşteri sayfası `https://copyg.tech/d/<kod>`: dosya seç → önizle ve
   ayarla → fiyatı gör → gönder → sıra numarası. PDF sayfaları tarayıcıda
   pdf.js ile çizilir, renk taraması tarayıcıda yapılır, tahmini fiyat anında
-  güncellenir; "Kesin tutarı dükkan onaylar" notu görünür.
+  güncellenir; "Kesin tutarı dükkan onaylar" notu görünür. "Gönder" taramayı
+  beklemez: taraması bitmemiş dosyada yarım renk listesi gönderilmez
+  (siyah-beyaz seçimde sayfa sayısı gider ve tahmin kesindir; renkli seçimde
+  tahmin verilmez, fiyatı dükkân programı hesaplar). Renk kuralı programla
+  aynıdır: renkli alan %0,5'i geçmezse sayfa siyah-beyaz.
 - Ana sayfa `/` geçiş süresince **varsayılan dükkanın** (eski tek dükkan)
   yükleme sayfasıdır; eski QR'lar çalışmaya devam eder.
 - Veri SQLite'ta: `veri/copyg.db`. Dosyalar `veri/dosyalar/d<id>/<iş>/`.

@@ -620,6 +620,57 @@ class FiyatTestleri(DukkanTemeli):
             self.assertEqual(a, b, d)
 
 
+    @unittest.skipUnless(NODE, "node yok: JS denetlenemedi")
+    def test_gonder_dugmesi_taramayi_beklemez(self):
+        """C7: sayfa taraması sürerken de "Gönder" açıktır."""
+        betik = ("const F=require(process.argv[1]);const d=JSON.parse("
+                 "require('fs').readFileSync(0,'utf8'));console.log("
+                 "JSON.stringify(d.map((x)=>F.gonderDugmesi(...x))));")
+        js = node_calistir(betik, [[False, 2], [True, 2], [False, 0]])
+        self.assertEqual(js, [
+            {"kapali": False, "metin": "gonder"},
+            {"kapali": True, "metin": "gonderiliyor"},
+            {"kapali": True, "metin": "gonder"},
+        ])
+        uygulama = (SITE / "uygulama.js").read_text(encoding="utf-8")
+        self.assertIn("FIYAT.gonderDugmesi(", uygulama)
+        self.assertIn("FIYAT.gonderimBilgisi(", uygulama)
+        self.assertNotIn("taraniyor_kisa", uygulama)
+
+    @unittest.skipUnless(NODE, "node yok: JS denetlenemedi")
+    def test_tarama_bitmeden_gonderilen_bilgi(self):
+        """Taraması bitmemiş dosyada yarım renk listesi gönderilmez.
+
+        Siyah-beyaz seçimde sayfa sayısı fiyat için yeter; renkli seçimde
+        tahmin verilmez (fiyatı dükkân hesaplar).
+        """
+        durumlar = [
+            ["suruyor", 10, [1, 2], "renkli"],
+            ["suruyor", 10, [1], "sb"],
+            ["suruyor", None, [], "sb"],
+            ["bitti", 10, [1, 2], "renkli"],
+            ["bitti", 1, [], "sb"],
+            ["yok", None, None, "renkli"],
+        ]
+        betik = ("const F=require(process.argv[1]);const d=JSON.parse("
+                 "require('fs').readFileSync(0,'utf8'));console.log("
+                 "JSON.stringify(d.map((x)=>F.gonderimBilgisi(...x))));")
+        js = node_calistir(betik, durumlar)
+        self.assertEqual(js, [
+            {"sayfa": None, "renkli_sayfalar": None},
+            {"sayfa": 10, "renkli_sayfalar": None},
+            {"sayfa": None, "renkli_sayfalar": None},
+            {"sayfa": 10, "renkli_sayfalar": [1, 2]},
+            {"sayfa": 1, "renkli_sayfalar": []},
+            {"sayfa": None, "renkli_sayfalar": None},
+        ])
+        # Sunucu aynı bilgiden aynı tahmini çıkarır: renkli + yarım tarama
+        # için tahmin yok, siyah-beyaz için kesin fiyat.
+        self.assertIsNone(sunucu.fiyat_hesapla(
+            FIYATLAR, None, None, "renkli", "tek", 1))
+        self.assertIsNotNone(sunucu.fiyat_hesapla(
+            FIYATLAR, 10, None, "sb", "tek", 1))
+
 class ProgramGirisTestleri(DukkanTemeli):
     def program_giris(self, eposta="a@ornek.com", sifre="dukkan-sifresi-1",
                       cihaz="Kasa PC"):
@@ -970,6 +1021,22 @@ class SiteTestleri(DukkanTemeli):
                     r'data-i18n(?:-aria|-ph)?="(\w+)"', icerik))
                 kullanilan |= set(re.findall(r'\bt\("(\w+)"[,)]', icerik))
         self.assertEqual(kullanilan - anahtarlar["tr"], set())
+
+    def test_pdf_belgesi_pdfjs_6_ile_kapatilir(self):
+        """pdf.js 6'da belgenin destroy() yöntemi yok; loadingTask.destroy().
+
+        Eskiden dosyaKaldir s.pdf.destroy() çağırıp hata veriyordu: PDF
+        kartı kaldırılamıyor, "Yeni dosya gönder" çalışmıyordu.
+        """
+        pdfjs = (SITE / "vendor" / "pdfjs" / "pdf.min.mjs").read_text(
+            encoding="utf-8")
+        bas = pdfjs.index("class PDFDocumentProxy{")
+        sinif = pdfjs[bas:pdfjs.index("class ", bas + 10)]
+        self.assertNotRegex(sinif, r"[;{}](?:async )?destroy\(")
+        self.assertIn("get loadingTask()", sinif)
+        uygulama = (SITE / "uygulama.js").read_text(encoding="utf-8")
+        self.assertNotIn(".pdf.destroy(", uygulama)
+        self.assertIn(".pdf.loadingTask.destroy(", uygulama)
 
     def test_sayfalar_ve_dosyalar_servis_edilir(self):
         for yol in ("/", "/giris", "/kayit", "/panel", "/yonetim",
