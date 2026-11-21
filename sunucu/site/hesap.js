@@ -25,6 +25,16 @@
       return;
     }
     durum.hidden = false;
+    if (cevap.veri.kod_gerekli) {
+      // Yönetici iki adımlı doğrulama: şifre doğru, telefondaki kod isteniyor.
+      const kodAlani = document.getElementById("kod-alan");
+      const kod = document.getElementById("kod");
+      kodAlani.hidden = false;
+      if (cevap.veri.kod_yanlis) kod.value = "";
+      kod.focus();
+      durum.textContent = cevap.veri.kod_yanlis ? t("kod_yanlis") : t("kod_gerekli");
+      return;
+    }
     durum.textContent = cevap.veri.hata || t("hata");
   });
 

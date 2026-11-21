@@ -25,6 +25,11 @@
           <label for="sifre" data-i18n="sifre"></label>
           <input id="sifre" name="sifre" type="password" autocomplete="current-password" required>
         </div>
+        <div class="alan" id="kod-alan" hidden>
+          <label for="kod" data-i18n="kod"></label>
+          <input id="kod" name="kod" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+          <small data-i18n="kod_aciklama"></small>
+        </div>
         <p id="durum" class="bilgi hata" role="alert" hidden></p>
         <button type="submit" class="dugme buyuk tam" data-i18n="giris_yap"></button>
       </form>

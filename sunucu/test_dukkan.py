@@ -6,6 +6,7 @@ kapalı hizmet, oturum güvenliği, QR.
     python -m unittest sunucu.test_dukkan -v
 """
 
+import base64
 import io
 import json
 import os
@@ -14,8 +15,10 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import unittest
 from contextlib import redirect_stdout
+from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -967,6 +970,210 @@ class DukkanSifreTestleri(DukkanTemeli):
                                   ["sunucu.py", "dukkan-sifre", "a@ornek.com"]):
             sunucu.main()
         komut.assert_called_once_with(self.ayarlar, ["a@ornek.com"])
+
+RFC_GIZLI = base64.b32encode(b"12345678901234567890").decode()
+
+
+class TotpTestleri(unittest.TestCase):
+    """C9: RFC 6238 (TOTP, SHA-1, 30 saniye) — RFC'nin örnek değerleri."""
+
+    def test_rfc6238_ornekleri(self):
+        for zaman, sekiz in ((59, "94287082"), (1111111109, "07081804"),
+                             (1111111111, "14050471"),
+                             (1234567890, "89005924"),
+                             (2000000000, "69279037"),
+                             (20000000000, "65353130")):
+            with self.subTest(zaman=zaman):
+                adim = zaman // 30
+                self.assertEqual(sunucu.totp_kodu(RFC_GIZLI, adim, 8), sekiz)
+                self.assertEqual(sunucu.totp_kodu(RFC_GIZLI, adim), sekiz[2:])
+
+    def test_pencere_ve_tekrar(self):
+        adim = 1000
+        kod = sunucu.totp_kodu(RFC_GIZLI, adim)
+        self.assertEqual(sunucu.totp_adimi_bul(RFC_GIZLI, kod, adim, None),
+                         adim)
+        # Saat kayması: bir adım önce/sonra kabul, iki adım değil.
+        self.assertEqual(sunucu.totp_adimi_bul(RFC_GIZLI, kod, adim + 1,
+                                               None), adim)
+        self.assertEqual(sunucu.totp_adimi_bul(RFC_GIZLI, kod, adim - 1,
+                                               None), adim)
+        self.assertIsNone(sunucu.totp_adimi_bul(RFC_GIZLI, kod, adim + 2,
+                                                None))
+        # Kullanılmış adım (ve öncesi) yeniden kabul edilmez.
+        self.assertIsNone(sunucu.totp_adimi_bul(RFC_GIZLI, kod, adim, adim))
+        for bozuk in ("", "12345", "1234567", "abcdef", None, 123456):
+            self.assertIsNone(sunucu.totp_adimi_bul(RFC_GIZLI, bozuk, adim,
+                                                    None), bozuk)
+        # Boşluklu yazım kabul edilir ("123 456").
+        self.assertEqual(sunucu.totp_adimi_bul(
+            RFC_GIZLI, kod[:3] + " " + kod[3:], adim, None), adim)
+
+    def test_uc_birim_qr_kareleri_dogru(self):
+        """Komutun ekrana çizdiği QR, QR matrisiyle kare kare aynıdır."""
+        uri = ("otpauth://totp/copyg.tech:y%40ornek.com?secret=" + RFC_GIZLI
+               + "&issuer=copyg.tech&algorithm=SHA1&digits=6&period=30")
+        matris = qrkod.QR(uri.encode("utf-8")).m
+        cizim = sunucu.uc_birim_qr(uri)
+        satirlar = []
+        for satir in cizim.split("\n"):
+            ust, alt = [], []
+            for u, a in re.findall(r"\x1b\[(\d+);(\d+)m\u2580", satir):
+                ust.append(u == "30")
+                alt.append(a == "40")
+            satirlar += [ust, alt]
+        kenar = 2
+        boy = len(matris)
+        for y, satir in enumerate(satirlar):
+            for x, koyu in enumerate(satir):
+                beklenen = (kenar <= y < boy + kenar and kenar <= x < boy + kenar
+                            and matris[y - kenar][x - kenar])
+                self.assertEqual(koyu, beklenen, (y, x))
+        self.assertGreaterEqual(len(satirlar), boy + 2 * kenar)
+
+    def test_gizli_uretimi(self):
+        gizli = sunucu.totp_gizli_uret()
+        self.assertRegex(gizli, r"^[A-Z2-7]{32}$")
+        self.assertNotEqual(gizli, sunucu.totp_gizli_uret())
+
+
+class YoneticiIkiAdimTestleri(DukkanTemeli):
+    """C9: yönetici girişinde iki adımlı doğrulama (telefon uygulaması)."""
+
+    EPOSTA, SIFRE = "yonetici@ornek.com", "yonetici-sifresi-123"
+
+    def _adim(self, kayma=0):
+        return int(self.an[0].timestamp()) // 30 + kayma
+
+    def _kod(self, kayma=0):
+        return sunucu.totp_kodu(RFC_GIZLI, self._adim(kayma))
+
+    def _giris(self, kod=None):
+        veri = {"eposta": self.EPOSTA, "sifre": self.SIFRE}
+        if kod is not None:
+            veri["kod"] = kod
+        return self.json_istek("/api/hesap/giris", veri)
+
+    def test_kapaliyken_kod_istenmez(self):
+        kod, veri = self._giris()
+        self.assertEqual(kod, 200, veri)
+
+    def test_kod_istenir_dogrulanir_tekrar_kullanilamaz(self):
+        self.depo.yonetici_totp_ayarla(self.EPOSTA, RFC_GIZLI)
+        kod, veri = self._giris()
+        self.assertEqual(kod, 401)
+        self.assertTrue(veri["kod_gerekli"])
+        self.assertFalse(veri["kod_yanlis"])
+        self.assertNotIn("Set-Cookie", self.son_basliklar)
+        kod, veri = self._giris("000000" if self._kod() != "000000"
+                                else "111111")
+        self.assertEqual(kod, 401)
+        self.assertTrue(veri["kod_yanlis"])
+        kod, veri = self._giris(self._kod())
+        self.assertEqual(kod, 200, veri)
+        self.assertEqual(veri["tur"], "yonetici")
+        cerez = {"Cookie": self.cerez()}
+        self.assertEqual(self.istek("/api/yonetim/dukkanlar",
+                                    basliklar=cerez)[0], 200)
+        # Aynı kod ikinci kez geçmez; sonraki 30 saniyenin kodu geçer.
+        self.assertEqual(self._giris(self._kod())[0], 401)
+        self.an[0] += timedelta(seconds=30)
+        self.assertEqual(self._giris(self._kod())[0], 200)
+
+    def test_yanlis_sifrede_kod_sorulmaz(self):
+        self.depo.yonetici_totp_ayarla(self.EPOSTA, RFC_GIZLI)
+        kod, veri = self.json_istek("/api/hesap/giris", {
+            "eposta": self.EPOSTA, "sifre": "yanlis-sifre-000",
+            "kod": self._kod()})
+        self.assertEqual(kod, 401)
+        self.assertNotIn("kod_gerekli", veri)
+
+    def test_yanlis_kod_hata_sinirina_sayilir(self):
+        self.depo.yonetici_totp_ayarla(self.EPOSTA, RFC_GIZLI)
+        yanlis = "000000" if self._kod() != "000000" else "111111"
+        for _ in range(10):
+            self.assertEqual(self._giris(yanlis)[0], 401)
+        self.assertEqual(self._giris(self._kod())[0], 429)
+
+    def test_dukkan_girisi_etkilenmez(self):
+        self.depo.yonetici_totp_ayarla(self.EPOSTA, RFC_GIZLI)
+        self.kaydol()
+        self.giris("a@ornek.com", "dukkan-sifresi-1")
+
+    def test_sifre_degisince_iki_adim_kalir(self):
+        self.depo.yonetici_totp_ayarla(self.EPOSTA, RFC_GIZLI)
+        self.depo.yonetici_ekle(self.EPOSTA, self.SIFRE)
+        self.assertEqual(self._giris()[0], 401)
+
+    def test_komut_satiri_acar_ve_kapatir(self):
+        cikti = io.StringIO()
+        with mock.patch.object(sunucu, "totp_gizli_uret",
+                               return_value=RFC_GIZLI), \
+                mock.patch("builtins.input", return_value=self._kod()), \
+                redirect_stdout(cikti):
+            sunucu.yonetici_2fa_komutu(self.ayarlar, [self.EPOSTA],
+                                       depo=self.depo)
+        self.assertIn("açıldı", cikti.getvalue())
+        self.assertIn("otpauth://totp/", cikti.getvalue())
+        # Komutta onaylanan kod girişte yeniden kullanılamaz.
+        self.assertEqual(self._giris(self._kod())[0], 401)
+        self.an[0] += timedelta(seconds=30)
+        self.assertEqual(self._giris(self._kod())[0], 200)
+        with redirect_stdout(io.StringIO()):
+            sunucu.yonetici_2fa_komutu(self.ayarlar, [self.EPOSTA, "--kapat"],
+                                       depo=self.depo)
+        self.assertEqual(self._giris()[0], 200)
+
+    def test_komut_satiri_yanlis_kodda_acmaz(self):
+        yanlis = "000000" if self._kod() != "000000" else "111111"
+        with mock.patch.object(sunucu, "totp_gizli_uret",
+                               return_value=RFC_GIZLI), \
+                mock.patch("builtins.input", return_value=yanlis), \
+                redirect_stdout(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            sunucu.yonetici_2fa_komutu(self.ayarlar, [self.EPOSTA],
+                                       depo=self.depo)
+        with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            sunucu.yonetici_2fa_komutu(self.ayarlar, ["yok@ornek.com"],
+                                       depo=self.depo)
+        self.assertEqual(self._giris()[0], 200)
+
+    def test_main_komutu_tanir(self):
+        with mock.patch.object(sunucu, "yonetici_2fa_komutu") as komut, \
+                mock.patch.object(sunucu, "ayarlari_yukle",
+                                  return_value=self.ayarlar), \
+                mock.patch.object(sunucu.sys, "argv",
+                                  ["sunucu.py", "yonetici-2fa", "y@ornek.com"]):
+            sunucu.main()
+        komut.assert_called_once_with(self.ayarlar, ["y@ornek.com"])
+
+    def test_eski_veritabani_tasinir(self):
+        with tempfile.TemporaryDirectory() as klasor:
+            veri = Path(klasor) / "veri"
+            veri.mkdir()
+            db = sqlite3.connect(str(veri / "copyg.db"))
+            db.execute("CREATE TABLE yonetici (id INTEGER PRIMARY KEY, "
+                       "eposta TEXT UNIQUE NOT NULL, sifre_ozet TEXT NOT NULL)")
+            db.execute("INSERT INTO yonetici (eposta, sifre_ozet) VALUES "
+                       "(?, ?)", ("eski@ornek.com",
+                                  sunucu.sifre_ozetle("eski-sifre-1234")))
+            db.commit()
+            db.close()
+            depo = sunucu.Depo(dict(self.ayarlar), kok=Path(klasor))
+            bilgi = depo.yonetici_giris_bilgisi("eski@ornek.com")
+            self.assertIsNone(bilgi["totp_gizli"])
+            depo.yonetici_totp_ayarla("eski@ornek.com", RFC_GIZLI)
+            self.assertEqual(depo.yonetici_giris_bilgisi(
+                "eski@ornek.com")["totp_gizli"], RFC_GIZLI)
+            depo.db.close()
+
+    def test_giris_sayfasinda_kod_alani(self):
+        sayfa = (SITE / "giris.html").read_text(encoding="utf-8")
+        self.assertRegex(sayfa, r'<div class="alan" id="kod-alan" hidden>')
+        self.assertIn('name="kod"', sayfa)
+        self.assertIn('autocomplete="one-time-code"', sayfa)
+        hesap = (SITE / "hesap.js").read_text(encoding="utf-8")
+        self.assertIn("kod_gerekli", hesap)
 
 class ProgramSayfasiTestleri(DukkanTemeli):
     def test_paket_yokken_yakinda(self):
