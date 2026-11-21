@@ -42,24 +42,33 @@ Son güncelleme: 2026-11-19
 Günlük satırı biçimi: `tarih — kim — ne değişti (hangi dosyalar)`.
 Yalnızca okuma yapan oturum satır eklemez.
 
-## Şu anki durum (2026-11-19)
+## Şu anki durum (2026-11-21)
 
 Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
 
 - **Düzeltme planı (2026-11-19).** 19 Kasım incelemesinin bulguları 35
   göreve bağlandı; kartlar ve kararlar `gorevler/` (`BENIOKU.md`). Faz 0
-  (C0) `main`'de. **Faz 1'in kod işleri bitti, PR bekliyor:** C2 (her
-  baskıda kopya sayısı, `1x` dahil), C4 (pencere tek hatada donmaz), C1 (QR
-  dükkânın `/d/<kod>` sayfasına), C5 (basılmamış site işi silinince 7 gün
-  `program_verisi/silinenler`), C3 (siteden gelen işi tek bilgisayar alır;
-  fiyat kaynağı o bilgisayar). VPS ajanı (DeepSeek) `gorevler/VPS.md`
-  listesini yürütüyor. Sıradaki: Faz 1 birleşince canlıya kurulum, sonra
-  DeepSeek listesi ve Faz 2. Testler: 285, hepsi geçiyor; program sanal
-  ekranda açıldı, QR/silme/iş almayan bilgisayar akışı denendi.
-- **Canlıya kurulum gerekiyor (Faz 1 birleşince):** `sunucu.py`, `site/panel.js`,
-  `site/panel.html`, `site/diller.js` değişti (iş alan bilgisayar). Veritabanı
-  sütunu açılışta kendiliğinden eklenir. Yeni program sürümü olmadan da
-  site eskisi gibi çalışır.
+  (C0) ve Faz 1 (C1–C5) `main`'de (PR #2). **Faz 2'nin Claude işleri bitti,
+  PR bekliyor:** C6 (renkli alan %0,5'i geçmezse sayfa siyah-beyaz; program
+  ve site aynı kural; renk eşiği ayarı kalktı), C7 ("Gönder" taramayı
+  beklemez; ayrıca pdf.js 6'da PDF kartı kaldırılamıyor / "Yeni dosya
+  gönder" çalışmıyordu, düzeldi), C8 (`sunucu.py dukkan-sifre`), C9
+  (yönetici girişine isteğe bağlı iki adımlı doğrulama, `sunucu.py
+  yonetici-2fa`). Aynı PR'da Minecraft kart düzeltmesi de var (VPS ajanı
+  yeniden çalışmadan önce birleşmeli). Bekleyen: DeepSeek listesi (D0–D13,
+  kullanıcının bilgisayarında), VPS listesi (V1–V6), canlıya kurulum.
+- **Testler (2026-11-21): 315, hepsi geçiyor** (test_hesap 80, test_yazdir
+  19, test_baglanti 20, test_ayarlar 28, test_dukkan 34, sunucu.test_sunucu
+  50, sunucu.test_dukkan 84; JS testleri için `COPYG_NODE`). Program sanal
+  ekranda açıldı (QR, silinenler, iş almayan bilgisayar, Ayarlar kaydı);
+  müşteri sayfası ve giriş sayfası Chromium'da yerel sunucuyla denendi.
+- **Canlıya kurulum gerekiyor (birleşince):** Faz 1 + Faz 2 sunucu
+  dosyaları: `sunucu.py`, `site/panel.js`, `site/panel.html`,
+  `site/diller.js`, `site/fiyat.js`, `site/uygulama.js`, `site/giris.html`,
+  `site/hesap.js`. Yeni veritabanı sütunları açılışta kendiliğinden eklenir.
+  Yeni program sürümü olmadan da site eskisi gibi çalışır; renk kuralı
+  sitede ve programda aynı anda değişmeli (program paketi D-listesinden
+  sonra yenilenir).
 - **Site sürüm 4 yayında; kaynağı artık bu depodaki `sunucu/`.** copyg.tech
   `copyg-v4.service` ile `/opt/copyg/v4/sunucu` altından çalışıyor (Caddy →
   127.0.0.1:8766). 2026-11-19'da depodaki `sunucu/` canlı sürüm 4 koduyla
@@ -194,15 +203,15 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
 | `sunucu_senkron.py` | İndir → doğrula → sunucudan sil akışı; silinemeyeni sonraki yoklamada yeniden dener; üst üste hatada `alinamayan` listesi + artan bekleme |
 | `yerel_kayit.py` | Gelen işlerin yerel kopyası (`program_verisi/`) ve `baski_kayitlari.log` |
 | `qr_kod.py` | Dış kütüphane olmadan QR üretimi + yazdırılabilir HTML |
-| `sunucu/test_sunucu.py`, `sunucu/test_dukkan.py`, `sunucu/qrkod.py` | Sunucu testleri (50 + 52); saf Python QR üretici |
-| `test_baglanti.py` | Bağlantı, yerel kayıt, silme tekrarı, hata seyreltme, uçtan uca yükle-indir-sil ve QR testleri (14) |
+| `sunucu/test_sunucu.py`, `sunucu/test_dukkan.py`, `sunucu/qrkod.py` | Sunucu testleri (50 + 84; fiyat/renk/gönderim JS = Python, iş alan bilgisayar, şifre sıfırlama, iki adımlı doğrulama); saf Python QR üretici |
+| `test_baglanti.py` | Bağlantı, yerel kayıt, silme tekrarı, hata seyreltme, uçtan uca yükle-indir-sil, QR, silinenler klasörü, iki bilgisayar testleri (20) |
 | `sunucu/program/` | Programı indir paketi canlıda buraya konur (zip + `surum.json`, depoya girmez) |
 | `fiyatlar.json` | Fiyatlar: `tek_yuz`, `tek_yuz_renkli` YÜZ başına; `cift_yuz`, `cift_yuz_renkli` YAPRAK başına; `dosya_tamami_renkli` (varsayılan `false`); `a3_carpani` (varsayılan 2, 0/negatif reddedilir) |
 | `ayarlar.json` | Yazıcı adları, sunucu adresi/anahtarı (gizli; değeri burada yazılmaz, boşsa bağlantı başlamaz), `sunucu_yoklama_saniye`; ayrıca `tema`, `yazi_boyutu`, `gorunen_sutunlar`, `renk_esigi` (artık uygulanmaz; eski dosyalar için okunur), `hizmetler`, `dukkan_acik`, `duyuru`, `sumatra_yolu`, `libreoffice_yolu`. Eksik anahtar varsayılanıyla okunur; bilinmeyen anahtar yazarken korunur |
-| `test_hesap.py` | Para, yaprak, renk modu, renk uyarısı, kâğıt kararı, saydamlık, kasiyer özeti, ayarlar, fiyat dosyası, A3 çarpanı, hizmet anahtarı göçü, sütun, CSV testleri (66) |
-| `test_yazdir.py` | Baskı ayar metni, `collate`, yatay/dikey/`/Rotate` yön, yazıcı listesi, SumatraPDF yoksa baskı reddi, saydam PNG, PDF'e çevirme testleri (17); yazıcıya göndermez |
-| `test_ayarlar.py` | Ayar/fiyat doğrulama, atomik yazma, bilinmeyen anahtar koruma, eski sürüm dosyası, örnek hesap, A3 çarpanı, renk eşiği, araç yolu, Office→LibreOffice sırası, site fiyatı notu (25) |
-| `test_dukkan.py` | Yerel sahte HTTP sunucusuyla sözleşme 4: fiyat/hizmet PUT gövdeleri, `GET /api/dukkan`, giriş/çıkış ve `X-Anahtar`, 400/401/403/404/429, https varsayılanı, güvensiz http reddi, sitedeki hizmet ayarlarının korunması (25); dış ağa çıkmaz |
+| `test_hesap.py` | Para, yaprak, renk modu, renk uyarısı, kâğıt kararı, saydamlık, kasiyer özeti, ayarlar, fiyat dosyası, A3 çarpanı, hizmet anahtarı göçü, sütun, CSV, kuyruk, QR engeli, silme uyarısı, küçük renk kuralı (program = site) testleri (80) |
+| `test_yazdir.py` | Baskı ayar metni, `collate`, yatay/dikey/`/Rotate` yön, yazıcı listesi, SumatraPDF yoksa baskı reddi, saydam PNG, PDF'e çevirme testleri (19); yazıcıya göndermez |
+| `test_ayarlar.py` | Ayar/fiyat doğrulama, atomik yazma, bilinmeyen anahtar koruma, eski sürüm dosyası, örnek hesap, A3 çarpanı, renk eşiği, araç yolu, Office→LibreOffice sırası, site fiyatı notu, site fiyatları (28) |
+| `test_dukkan.py` | Yerel sahte HTTP sunucusuyla sözleşme 4: fiyat/hizmet PUT gövdeleri, `GET /api/dukkan`, giriş/çıkış ve `X-Anahtar`, 400/401/403/404/429, https varsayılanı, güvensiz http reddi, sitedeki hizmet ayarlarının korunması, QR adresi, iş alan rolü (34); dış ağa çıkmaz |
 | `test_ekleme.py` | Elle çalıştırılan deneme; `..\ornekler` klasörünü ister |
 | `renk_testi.py` | PDF'in her sayfası için en büyük renk farkını ve renkli alanın binde oranını yazan teşhis aracı (`R` = renkli sayıldı) |
 | `sayac_gui.spec` | PyInstaller ayarı (tek dosya EXE, konsolsuz) |

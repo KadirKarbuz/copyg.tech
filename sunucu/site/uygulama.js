@@ -102,6 +102,7 @@
         cMapUrl: PDFJS + "cmaps/", cMapPacked: true,
         standardFontDataUrl: PDFJS + "standard_fonts/", wasmUrl: PDFJS + "wasm/",
       }).promise;
+      if (s.kaldirildi) { belge.loadingTask.destroy().catch(() => {}); return; }
       s.pdf = belge;
       s.sayfa = belge.numPages;
       s.renkli = [];
