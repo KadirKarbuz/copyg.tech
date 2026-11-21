@@ -547,7 +547,10 @@ class FiyatTestleri(DukkanTemeli):
 
     @unittest.skipUnless(NODE, "node yok")
     def test_renk_kurali_pillow_ile_ayni(self):
-        """JS renk kuralı = Pillow convert("L") + en büyük kanal farkı > 20."""
+        """JS piksel kuralı = Pillow convert("L") + en büyük kanal farkı > 20.
+
+        Her piksel tek başına bir resim olarak verilir (oran %100 ya da 0).
+        """
         from PIL import Image
         rastgele = random.Random(7)
         pikseller = [(rastgele.randrange(256), rastgele.randrange(256),
@@ -570,6 +573,22 @@ class FiyatTestleri(DukkanTemeli):
         self.assertEqual([x[0] for x in js], gri)
         self.assertEqual([x[1] for x in js], beklenen)
         self.assertTrue(any(beklenen) and not all(beklenen))
+
+    @unittest.skipUnless(NODE, "node yok: JS eşitliği denetlenemedi")
+    def test_kucuk_renk_alani_siyah_beyaz(self):
+        """Karar S2: renkli piksel oranı binde 5'i geçmezse sayfa siyah-beyaz."""
+        def resim(toplam, renkli):
+            beyaz = [255, 255, 255, 255] * (toplam - renkli)
+            return [220, 0, 0, 255] * renkli + beyaz
+        durumlar = [(1000, 0), (1000, 5), (1000, 6), (20000, 100),
+                    (20000, 101), (199, 0), (199, 1), (1, 1)]
+        betik = ("const F=require(process.argv[1]);const d=JSON.parse("
+                 "require('fs').readFileSync(0,'utf8'));console.log("
+                 "JSON.stringify(d.map((v)=>F.pikselRenkliMi(v))));")
+        js = node_calistir(betik, [resim(t, r) for t, r in durumlar])
+        self.assertEqual(js, [r * 1000 > t * 5 for t, r in durumlar])
+        self.assertEqual(js, [False, False, True, False, True, False, True,
+                              True])
 
     @unittest.skipUnless(NODE, "node yok: JS eşitliği denetlenemedi")
     def test_js_ile_python_ayni_fiyat(self):

@@ -558,20 +558,6 @@ class AyarlarPenceresi(tk.Toplevel):
                 row=i // 4, column=i % 4, sticky="w", padx=4, pady=1)
             self.sutun_degiskenleri[ad] = degisken
 
-        gelismis = ttk.LabelFrame(cerceve,
-                                  text="Gelişmiş", padding=8)
-        gelismis.pack(fill="x", pady=(6, 0))
-        ttk.Label(gelismis, text="Renk eşiği:").pack(side="left")
-        self.renk_esigi_degiskeni = tk.StringVar(
-            value=str(self.ayarlar.get("renk_esigi", sayac.RENK_ESIGI)))
-        ttk.Spinbox(gelismis, from_=1, to=100, width=5,
-                    textvariable=self.renk_esigi_degiskeni).pack(
-                        side="left", padx=4)
-        ttk.Label(gelismis,
-                  text=("1-100. Küçük değer soluk renkleri de renkli sayar; "
-                        "yeni sayılan dosyalarda etkilidir."),
-                  foreground="#666").pack(side="left", padx=8)
-
     # -- Araçlar ----------------------------------------------------------
 
     def _araclar_sekmesi(self):
@@ -651,11 +637,6 @@ class AyarlarPenceresi(tk.Toplevel):
         except (TypeError, ValueError):
             raise ayar_yonetimi.AyarHatasi(
                 "yazi_boyutu", "Yazı boyutu tam sayı olmalı.")
-        try:
-            renk_esigi = int(self.renk_esigi_degiskeni.get())
-        except (TypeError, ValueError):
-            raise ayar_yonetimi.AyarHatasi(
-                "renk_esigi", "Renk eşiği tam sayı olmalı.")
 
         return fiyatlar, {
             "renkli_yazici": self.renkli_yazici_degiskeni.get().strip(),
@@ -668,7 +649,6 @@ class AyarlarPenceresi(tk.Toplevel):
             "gorunen_sutunlar": [
                 ad for ad, degisken in self.sutun_degiskenleri.items()
                 if degisken.get()],
-            "renk_esigi": renk_esigi,
             "hizmetler": {ad: bool(degisken.get())
                           for ad, degisken in
                           self.hizmet_degiskenleri.items()},

@@ -10,8 +10,12 @@ Bu dosya pencere açmaz, dosya okumaz; hızlıdır.
 """
 
 import csv
+import importlib.util
 import json
 import os
+import random
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -431,6 +435,116 @@ class SaydamlikTestleri(unittest.TestCase):
         from PIL import Image
         resim = Image.new("RGBA", (10, 10), (255, 0, 0, 255))
         self.assertTrue(sayac.resim_renkli_mi(resim))
+
+
+NODE = os.environ.get("COPYG_NODE") or shutil.which("node")
+FIYAT_JS = Path(__file__).resolve().parent / "sunucu" / "site" / "fiyat.js"
+
+
+class KucukRenkKuraliTestleri(unittest.TestCase):
+    """Karar S2: renkli piksellerin oranı binde 5'i (%0,5) geçmeyen sayfa
+    siyah-beyaz sayılır (ör. kırmızı sayfa numarası, bir iki renkli harf).
+    Program (sayac) ve müşteri sayfası (site/fiyat.js) aynı kuralı kullanır.
+    """
+
+    @staticmethod
+    def _resim(genislik, yukseklik, renkli_piksel, renk=(220, 0, 0)):
+        from PIL import Image
+        resim = Image.new("RGB", (genislik, yukseklik), (255, 255, 255))
+        for i in range(renkli_piksel):
+            resim.putpixel((i % genislik, i // genislik), renk)
+        return resim
+
+    def test_sinir_binde_bes(self):
+        # 200x100 = 20000 piksel; binde 5 = 100 piksel. Tam sınır renkli değil.
+        self.assertFalse(sayac.resim_renkli_mi(self._resim(200, 100, 0)))
+        self.assertFalse(sayac.resim_renkli_mi(self._resim(200, 100, 100)))
+        self.assertTrue(sayac.resim_renkli_mi(self._resim(200, 100, 101)))
+
+    def _metin_sayfasi(self):
+        """A4 sayfa, programın tarama ölçeğinde (36 dpi): 298x421, siyah metin."""
+        from PIL import Image, ImageDraw
+        sayfa = Image.new("RGB", (298, 421), "white")
+        ciz = ImageDraw.Draw(sayfa)
+        for satir in range(30):
+            ciz.rectangle((20, 20 + satir * 12, 270, 25 + satir * 12),
+                          fill="black")
+        return sayfa, ciz
+
+    def test_kirmizi_sayfa_numarasi_siyah_beyaz(self):
+        sayfa, ciz = self._metin_sayfasi()
+        ciz.rectangle((140, 400, 159, 409), fill=(200, 0, 0))  # 200 piksel
+        self.assertFalse(sayac.resim_renkli_mi(sayfa))
+
+    def test_renkli_baslik_renkli(self):
+        sayfa, ciz = self._metin_sayfasi()
+        ciz.rectangle((20, 4, 269, 15), fill=(0, 60, 200))   # 3000 piksel
+        self.assertTrue(sayac.resim_renkli_mi(sayfa))
+
+    def test_soluk_renk_ve_gri_sayilmaz(self):
+        from PIL import Image
+        soluk = Image.new("RGB", (50, 50), (230, 245, 255))  # en büyük fark 13
+        self.assertFalse(sayac.resim_renkli_mi(soluk))
+        gri = Image.new("RGB", (256, 4))
+        gri.putdata([(v, v, v) for v in range(256)] * 4)
+        self.assertFalse(sayac.resim_renkli_mi(gri))
+
+    @unittest.skipUnless(importlib.util.find_spec("pypdfium2"),
+                         "pypdfium2 yok")
+    def test_pdf_sayfalari_ayni_kuralla(self):
+        from PIL import Image, ImageDraw
+        # 595x842 nokta, 72 dpi = A4. 1. sayfa: küçük kırmızı numara;
+        # 2. sayfa: büyük renkli alan; 3. sayfa: yalnız siyah.
+        sayfalar = []
+        for kare in ((280, 800, 299, 815), (100, 100, 400, 400), None):
+            sayfa = Image.new("RGB", (595, 842), "white")
+            ciz = ImageDraw.Draw(sayfa)
+            ciz.rectangle((50, 50, 545, 60), fill="black")
+            if kare:
+                ciz.rectangle(kare, fill=(210, 0, 0))
+            sayfalar.append(sayfa)
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = Path(klasor) / "uc_sayfa.pdf"
+            sayfalar[0].save(yol, "PDF", resolution=72, save_all=True,
+                             append_images=sayfalar[1:])
+            self.assertEqual(sayac.pdf_renkli_say(yol), (1, None))
+
+    @unittest.skipUnless(NODE, "node yok: JS eşitliği denetlenemedi")
+    def test_site_ile_ayni_karar(self):
+        """site/fiyat.js pikselRenkliMi = sayac.resim_renkli_mi (sınır çevresi)."""
+        from PIL import Image
+        rastgele = random.Random(11)
+        olcular = [(40, 25, 5), (40, 25, 6), (40, 25, 4), (200, 100, 100),
+                   (200, 100, 101)]
+        for _ in range(60):
+            g, y = rastgele.randrange(8, 70), rastgele.randrange(8, 70)
+            olcular.append((g, y, max(0, g * y * 5 // 1000
+                                      + rastgele.randrange(-2, 3))))
+        resimler, beklenen = [], []
+        for g, y, guclu in olcular:
+            pikseller = []
+            for _ in range(g * y):
+                v = rastgele.randrange(256)
+                if rastgele.random() < 0.05:   # eşik çevresi: 19..22 fark
+                    d = rastgele.choice((19, 20, 21, 22))
+                    pikseller.append((min(255, v + d), v, v))
+                else:
+                    pikseller.append((v, v, v))
+            for i in rastgele.sample(range(g * y), min(guclu, g * y)):
+                pikseller[i] = (220, rastgele.randrange(60), 30)
+            resim = Image.new("RGB", (g, y))
+            resim.putdata(pikseller)
+            beklenen.append(sayac.resim_renkli_mi(resim))
+            resimler.append([k for p in pikseller for k in (*p, 255)])
+        betik = ("const F=require(process.argv[1]);const d=JSON.parse("
+                 "require('fs').readFileSync(0,'utf8'));console.log("
+                 "JSON.stringify(d.map((v)=>F.pikselRenkliMi(v))));")
+        cikti = subprocess.run([NODE, "-e", betik, str(FIYAT_JS)],
+                               input=json.dumps(resimler),
+                               capture_output=True, text=True,
+                               check=True).stdout
+        self.assertEqual(json.loads(cikti), beklenen)
+        self.assertTrue(any(beklenen) and not all(beklenen))
 
 
 class BaskiSatirlariTestleri(unittest.TestCase):

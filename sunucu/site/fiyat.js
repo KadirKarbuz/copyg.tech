@@ -5,10 +5,13 @@
 (function (kok) {
   "use strict";
 
-  // Dükkan programının kuralı (Pillow convert("L")): sayfa 72 dpi × 0.5
-  // ölçekte çizilir; bir pikselde R, G, B ile gri arasındaki en büyük fark
-  // bu eşikten büyükse sayfa renklidir.
+  // Dükkan programının kuralı (sayac.resim_renkli_mi, Pillow convert("L")):
+  // sayfa 72 dpi × 0.5 ölçekte çizilir; bir pikselde R, G, B ile gri
+  // arasındaki en büyük fark RENK_ESIGI'nden büyükse piksel renklidir.
+  // Renkli piksellerin oranı binde RENKLI_ALAN_BINDE'yi (%0,5) geçerse sayfa
+  // renklidir; kırmızı bir sayfa numarası sayfayı renkli yapmaz.
   const RENK_ESIGI = 20;
+  const RENKLI_ALAN_BINDE = 5;
   const RENK_OLCEGI = 0.5;
 
   function fiyatHesapla(fiyatlar, sayfa, renkliSayfalar, renk, baski, kopya, kagit) {
@@ -44,16 +47,23 @@
 
   // RGBA piksel dizisi (ImageData.data) renkli mi?
   function pikselRenkliMi(veri) {
+    const toplam = Math.floor(veri.length / 4);
+    let renkli = 0;
     for (let i = 0; i < veri.length; i += 4) {
       const r = veri[i], g = veri[i + 1], b = veri[i + 2];
       const l = gri(r, g, b);
       const fark = Math.max(Math.abs(r - l), Math.abs(g - l), Math.abs(b - l));
-      if (fark > RENK_ESIGI) return true;
+      if (fark > RENK_ESIGI) {
+        renkli++;
+        if (renkli * 1000 > toplam * RENKLI_ALAN_BINDE) return true;
+      }
     }
     return false;
   }
 
-  const FIYAT = { RENK_ESIGI, RENK_OLCEGI, gri, fiyatHesapla, pikselRenkliMi };
+  const FIYAT = {
+    RENK_ESIGI, RENKLI_ALAN_BINDE, RENK_OLCEGI, gri, fiyatHesapla, pikselRenkliMi,
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = FIYAT;
   else kok.FIYAT = FIYAT;
 })(typeof window !== "undefined" ? window : globalThis);

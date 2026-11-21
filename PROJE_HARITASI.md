@@ -87,7 +87,7 @@ Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
 - **Ayarlar penceresi.** Fiyatlar (örnek hesap + A3), Yazıcılar (Windows
   listesi), Sunucu (adres, e-posta/şifre girişi, çıkış, yoklama, bağlantı
   denemesi), Hizmetler (7 hizmet + açık/kapalı + duyuru), Görünüm (yazı,
-  tema, sütunlar, renk eşiği), Araçlar (SumatraPDF/LibreOffice/Office yolu).
+  tema, sütunlar), Araçlar (SumatraPDF/LibreOffice/Office yolu).
   Kaydetme atomik; bilinmeyen anahtarlar korunur; program kapanmadan uygulanır.
 - **Çalışan program.** Sayım, renk kontrolü, dosya başına kopya/tek-çift
   yüz/renk/A4-A3, toplam ve CSV, "BASILDI" işareti, siteden iş indirme
@@ -198,13 +198,13 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
 | `test_baglanti.py` | Bağlantı, yerel kayıt, silme tekrarı, hata seyreltme, uçtan uca yükle-indir-sil ve QR testleri (14) |
 | `sunucu/program/` | Programı indir paketi canlıda buraya konur (zip + `surum.json`, depoya girmez) |
 | `fiyatlar.json` | Fiyatlar: `tek_yuz`, `tek_yuz_renkli` YÜZ başına; `cift_yuz`, `cift_yuz_renkli` YAPRAK başına; `dosya_tamami_renkli` (varsayılan `false`); `a3_carpani` (varsayılan 2, 0/negatif reddedilir) |
-| `ayarlar.json` | Yazıcı adları, sunucu adresi/anahtarı (gizli; değeri burada yazılmaz, boşsa bağlantı başlamaz), `sunucu_yoklama_saniye`; ayrıca `tema`, `yazi_boyutu`, `gorunen_sutunlar`, `renk_esigi`, `hizmetler`, `dukkan_acik`, `duyuru`, `sumatra_yolu`, `libreoffice_yolu`. Eksik anahtar varsayılanıyla okunur; bilinmeyen anahtar yazarken korunur |
+| `ayarlar.json` | Yazıcı adları, sunucu adresi/anahtarı (gizli; değeri burada yazılmaz, boşsa bağlantı başlamaz), `sunucu_yoklama_saniye`; ayrıca `tema`, `yazi_boyutu`, `gorunen_sutunlar`, `renk_esigi` (artık uygulanmaz; eski dosyalar için okunur), `hizmetler`, `dukkan_acik`, `duyuru`, `sumatra_yolu`, `libreoffice_yolu`. Eksik anahtar varsayılanıyla okunur; bilinmeyen anahtar yazarken korunur |
 | `test_hesap.py` | Para, yaprak, renk modu, renk uyarısı, kâğıt kararı, saydamlık, kasiyer özeti, ayarlar, fiyat dosyası, A3 çarpanı, hizmet anahtarı göçü, sütun, CSV testleri (66) |
 | `test_yazdir.py` | Baskı ayar metni, `collate`, yatay/dikey/`/Rotate` yön, yazıcı listesi, SumatraPDF yoksa baskı reddi, saydam PNG, PDF'e çevirme testleri (17); yazıcıya göndermez |
 | `test_ayarlar.py` | Ayar/fiyat doğrulama, atomik yazma, bilinmeyen anahtar koruma, eski sürüm dosyası, örnek hesap, A3 çarpanı, renk eşiği, araç yolu, Office→LibreOffice sırası, site fiyatı notu (25) |
 | `test_dukkan.py` | Yerel sahte HTTP sunucusuyla sözleşme 4: fiyat/hizmet PUT gövdeleri, `GET /api/dukkan`, giriş/çıkış ve `X-Anahtar`, 400/401/403/404/429, https varsayılanı, güvensiz http reddi, sitedeki hizmet ayarlarının korunması (25); dış ağa çıkmaz |
 | `test_ekleme.py` | Elle çalıştırılan deneme; `..\ornekler` klasörünü ister |
-| `renk_testi.py` | PDF sayfalarının "renklilik" değerini yazan teşhis aracı |
+| `renk_testi.py` | PDF'in her sayfası için en büyük renk farkını ve renkli alanın binde oranını yazan teşhis aracı (`R` = renkli sayıldı) |
 | `sayac_gui.spec` | PyInstaller ayarı (tek dosya EXE, konsolsuz) |
 | `KULLANIM.txt`, `KURULUM_NOTU.txt` | Kullanıcıya yönelik notlar |
 | `dist/`, `build/`, `fotokopi-sayac-tasinabilir/`, `.zip` | Derleme çıktıları; elle düzenlenmez |
@@ -223,10 +223,14 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
      yoksa Word (Word COM → dosya içi bilgi, TAHMİNİ), `.pptx` dosya içi
      slayt sayısı, `.ppt` ise LibreOffice ile sayılır; renk bakılamaz,
      `uyari` yazılır ve satır `BASILAMAZ` olur.
-3. Renk kuralı (`resim_renkli_mi`): sayfa gri tonlu haliyle karşılaştırılır;
-   en büyük fark `RENK_ESIGI` üstündeyse sayfa renklidir. Eşik varsayılan 20;
-   Ayarlar > Görünüm > Gelişmiş'ten 1-100 arası değiştirilebilir
-   (`sayac.renk_esigi_ayarla`). Değişiklik yeni sayılan dosyalarda etkilidir.
+3. Renk kuralı (`resim_renkli_mi`, karar S2): sayfa gri tonlu haliyle
+   karşılaştırılır; R, G, B'den biri grisinden `RENK_ESIGI` (20) fazla ayrılan
+   piksel renklidir. Renkli piksellerin oranı binde `RENKLI_ALAN_BINDE` (5,
+   yani %0,5) değerini **geçerse** sayfa renklidir; kırmızı bir sayfa
+   numarası ya da bir iki renkli harf sayfayı renkli yapmaz. Müşteri sayfası
+   (`sunucu/site/fiyat.js` → `pikselRenkliMi`) aynı kuralı kullanır; testler
+   ikisini karşılaştırır. Eşik sabittir; Ayarlar'daki eşik alanı kaldırıldı
+   (`renk_esigi_ayarla` yalnız deneme/teşhis için durur).
 4. Kâğıt kararı (`kagit_karari`): PDF'te ilk sayfanın ölçüsü, resimde DPI
    bilgisi. A4/A3 tanınır. A4'e yakın/küçük ölçü (Letter, 16:9 slayt)
    **sessizce A4** sayılır. Yalnız A4'ten belirgin büyük ve A3 olmayan ölçü
@@ -348,8 +352,8 @@ Yöntem, Not. Ayarlar > Görünüm'den hangilerinin görüneceği seçilir.
 - **Ayarlar:** "Ayarlar" düğmesi `AyarlarPenceresi`'ni açar. Pencere yalnız
   alanları toplar; doğrulama ve yazma `ayar_yonetimi` içindedir (testli).
   Kaydetmede fiyatlar ve ayarlar sırayla atomik yazılır; sonra
-  `Uygulama.ayarlari_uygula` tüm satırları yeniden hesaplar, tema/yazı/sütun/
-  renk eşiğini uygular, yazıcı ve sunucu ayarları değiştiyse ilgili arka plan
+  `Uygulama.ayarlari_uygula` tüm satırları yeniden hesaplar, tema/yazı/sütunu
+  uygular, yazıcı ve sunucu ayarları değiştiyse ilgili arka plan
   işini yeniden kurar. Fiyat/hizmet paketi siteye 3 denemeye kadar gönderilir;
   başarısızlık alt durum satırında yazar.
 - **Çok dükkan:** Anahtar dükkana özeldir. Açılışta bir kez `GET /api/dukkan`
@@ -412,9 +416,9 @@ SumatraPDF, `fiyatlar.json` ve `ayarlar.json` ile aynı klasörde gider.
   olduğu gibi kalır. Eski dosyalarda yeni anahtarlar yoksa varsayılan gelir;
   bozuk değer uyarı üretip varsayılana döner. Ayarlar penceresinin alan
   işleri arayüzde, doğrulama/yazma `ayar_yonetimi`'nde.
-- **`renk_esigi` yalnız yeni sayılan dosyalara uygulanır.** Zaten sayılmış
-  satırların `renkli` sayısı yeniden hesaplanmaz (pahalı ve baskıya etkisi
-  büyük); fiyat/sütun/tema değişiklikleri anında uygulanır.
+- **Renk kuralı sabit ve site ile aynı** (%0,5 alan, piksel farkı 20).
+  `ayarlar.json`'daki eski `renk_esigi` okunur ama uygulanmaz; fiyat/sütun/
+  tema değişiklikleri anında uygulanır.
 - **Office çevirme sırası:** önce Microsoft Office, başaramazsa LibreOffice.
   Bu bilgisayarda LibreOffice kurulu, Microsoft Office yok; sıra birim testle
   (taklitlerle) doğrulandı. LibreOffice ile gerçek dosya çevirisi bu oturumda
@@ -507,6 +511,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-21 — Claude — **C6: küçük renk kuralı (program = site).** Renkli piksel oranı %0,5'i (binde 5) geçmeyen sayfa siyah-beyaz sayılır (karar S2); `sayac.resim_renkli_mi` ve `sunucu/site/fiyat.js` `pikselRenkliMi` aynı tamsayı kuralı (`RENKLI_ALAN_BINDE`). Renk eşiği Ayarlar'dan kalktı, program `renk_esigi`ni artık uygulamaz (`ayarlar_penceresi.py`, `sayac_gui.py`). `renk_testi.py` binde oranı da yazar. Testler: `test_hesap.KucukRenkKuraliTestleri` (sınır, sayfa numarası, PDF, JS = Python), `sunucu/test_dukkan` alan testi.
 - 2026-11-19 — Claude — **Düzeltme: Minecraft'a dokunulmaz.** S5 kararı ("Minecraft şu anda dursun" = olduğu gibi kalsın) yanlış okunup V6 kartı Minecraft'ı durduracak biçimde yazılmıştı; kullanıcı onaylamadan fark etti, hiçbir şey değişmedi. V6 artık yalnız bellek ölçer; VPS listesine "Minecraft'a dokunma" kuralı; V4'te yeniden başlatma kullanıcının seçeceği saate bırakıldı. DeepSeek listesi kullanıcının Windows bilgisayarında yürütülecek biçimde yazıldı (D0 yeni boş klasöre klon, test komutu, Node isteğe bağlı) (`gorevler/V6.md`, `V4.md`, `VPS.md`, `BENIOKU.md`, `DEEPSEEK.md`, `D0.md`, `D7.md`, `D9.md`).
 - 2026-11-19 — Claude — **C3: siteden gelen işi tek bilgisayar alır.** Sunucu: `program_anahtar.is_alir` (eski veritabanına sütun eklenir), ilk soran cihaz iş alan, iş almayana boş liste + `is_alici`/`alici_cihaz`, dosya indirme ve fiyat PUT'u yalnız iş alandan (409), silme serbest, panelde "İşleri bu bilgisayar alsın" (5 dil). Program: rolü okur, durum satırında söyler; fiyat kaynağı iş alan bilgisayar (öteki siteden alır, Ayarlar'da fiyat salt okunur). Testler: sunucu 8, program 7 (iki bilgisayarın eşzamanlı yoklaması dahil) (`sunucu/sunucu.py`, `sunucu/site/panel.*`, `sunucu/site/diller.js`, `sayac_gui.py`, `sunucu_istemci.py`, `sunucu_senkron.py`, `ayar_yonetimi.py`, `ayarlar_penceresi.py`, testler).
 - 2026-11-19 — Claude — **C5: basılmamış site işi silinince dosya kaybolmaz.** Ayrı uyarı (`silme_uyarisi`); dosya `program_verisi/silinenler/` (7 gün, açılışta temizlik), kayıt `silindi`; "Silinenler" düğmesi; Listeyi Temizle kasa özetini de sıfırlar (`sayac_gui.py`, `yerel_kayit.py`, `test_baglanti.py`, `test_hesap.py`).

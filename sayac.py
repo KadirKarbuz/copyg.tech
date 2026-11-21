@@ -67,10 +67,18 @@ else:
 # Küçük farklar (sıkıştırma artıkları, tarayıcı gürültüsü) yok sayılır.
 RENK_ESIGI = 20
 
+# Küçük renk kuralı (karar S2): renkli piksellerin oranı binde bu sayıyı
+# (%0,5) geçmeyen sayfa siyah-beyaz sayılır; kırmızı bir sayfa numarası ya
+# da bir iki renkli harf sayfayı renkli yapmaz. Müşteri sayfası
+# (sunucu/site/fiyat.js) aynı kuralı kullanır; biri değişirse öteki de.
+RENKLI_ALAN_BINDE = 5
+
 
 def renk_esigi_ayarla(deger):
-    """Renk eşiğini program açıkken değiştirir (Ayarlar penceresi).
+    """Renk eşiğini değiştirir (yalnız deneme ve teşhis için).
 
+    Program bunu artık çağırmaz: eşik müşteri sayfasıyla (site/fiyat.js)
+    aynı kalmalı, yoksa sitedeki tahmin ile dükkândaki sayım ayrışır.
     Değer 1-100 arası tam sayı olmalı; geçersizse ValueError fırlatılır.
     """
     global RENK_ESIGI
@@ -242,7 +250,8 @@ def varsayilan_ayarlar():
             "sunucu_yoklama_saniye: yeni işlerin kaç saniyede bir "
             "sorulacağı (1-60). 'gorunen_sutunlar' tabloda görünecek "
             "sütunlar; 'tema' acik/koyu; 'yazi_boyutu' 8-24; "
-            "'renk_esigi' 1-100 (gelişmiş); 'hizmetler' siteye bildirilen "
+            "'renk_esigi' artık kullanılmıyor (renk kuralı site ile aynı, "
+            "sabit); 'hizmetler' siteye bildirilen "
             "hizmetler; 'sumatra_yolu' / 'libreoffice_yolu' elle seçilen "
             "araç yolları. VPS günü adres ve anahtar değiştirilecek."),
         "renkli_yazici": "",
@@ -622,15 +631,20 @@ def resim_renkli_mi(resim):
     """Bir PIL resmine bakar: renkli mi, siyah-beyaz mı?
 
     Yöntem: resmi gri tonlama (siyah-beyaz) sürümüyle karşılaştırırız.
-    Aradaki fark renk eşiğini geçiyorsa resimde renk vardır.
+    Bir pikselin R, G, B değerlerinden biri grisinden renk eşiğinden fazla
+    ayrılıyorsa o piksel renklidir. Renkli piksellerin oranı binde
+    RENKLI_ALAN_BINDE'yi geçerse resim renkli sayılır.
     Saydam alanlar beyaz kâğıt gibi değerlendirilir.
     """
     from PIL import ImageChops
     rgb = beyaz_zemine_oturt(resim)
     gri = rgb.convert("L").convert("RGB")
-    fark = ImageChops.difference(rgb, gri)
-    en_buyuk_fark = max(kanal[1] for kanal in fark.getextrema())
-    return en_buyuk_fark > RENK_ESIGI
+    kirmizi, yesil, mavi = ImageChops.difference(rgb, gri).split()
+    # Her pikselin en büyük kanal farkı (0-255)
+    en_buyuk = ImageChops.lighter(ImageChops.lighter(kirmizi, yesil), mavi)
+    renkli = sum(en_buyuk.histogram()[RENK_ESIGI + 1:])
+    toplam = rgb.width * rgb.height
+    return renkli * 1000 > toplam * RENKLI_ALAN_BINDE
 
 
 def pdf_renkli_say(yol):
