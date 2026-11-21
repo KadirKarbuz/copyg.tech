@@ -6,6 +6,7 @@ kapalı hizmet, oturum güvenliği, QR.
     python -m unittest sunucu.test_dukkan -v
 """
 
+import io
 import json
 import os
 import random
@@ -14,7 +15,9 @@ import shutil
 import sqlite3
 import subprocess
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from sunucu import qrkod, sunucu
 from sunucu.test_sunucu import PDF, SunucuTestTemeli, govde_olustur, pdf_icerik
@@ -885,6 +888,85 @@ class IsAlanBilgisayarTestleri(DukkanTemeli):
         self.assertIn("is_alir", sutunlar)
         yeni.db.close()
 
+
+class DukkanSifreTestleri(DukkanTemeli):
+    """C8: yönetici dükkân şifresini sunucuda sıfırlar
+    (`sunucu.py dukkan-sifre <eposta>`)."""
+
+    ESKI_SIFRE = "dukkan-sifresi-1"
+    YENI = "yepyeni-sifre-42"
+
+    def test_sifre_degisir_oturumlar_kapanir_anahtar_kalir(self):
+        d = self.hazir_dukkan()
+        ikinci = self.giris("a@ornek.com", self.ESKI_SIFRE)
+        b = self.kaydol("Kırtasiye B", "b@ornek.com")
+        yonetici = self.yonetici()
+        self.assertEqual(self.istek("/api/panel", basliklar=d["oturum"])[0],
+                         200)
+
+        kapanan = self.depo.dukkan_sifre_degistir("a@ornek.com", self.YENI)
+
+        self.assertEqual(kapanan, 2)
+        for cerez in (d["oturum"], ikinci):
+            self.assertEqual(self.istek("/api/panel", basliklar=cerez)[0],
+                             401)
+        # Başka dükkânın ve yöneticinin oturumu etkilenmez.
+        self.assertEqual(self.istek("/api/panel", basliklar=b["oturum"])[0],
+                         200)
+        self.assertEqual(self.istek("/api/yonetim/dukkanlar",
+                                    basliklar=yonetici)[0], 200)
+        # Eski şifre geçmez, yenisi geçer.
+        kod, _ = self.json_istek("/api/hesap/giris", {
+            "eposta": "a@ornek.com", "sifre": self.ESKI_SIFRE})
+        self.assertEqual(kod, 401)
+        self.giris("a@ornek.com", self.YENI)
+        # Programın cihaz anahtarı geçerli kalır (dükkân işi durmaz).
+        self.assertEqual(self.istek("/api/isler", basliklar=d["anahtar"])[0],
+                         200)
+
+    def test_bilinmeyen_eposta_ve_kisa_sifre_reddedilir(self):
+        for eposta in ("yok@ornek.com", "yonetici@ornek.com", ""):
+            with self.assertRaises(sunucu.IstekHatasi, msg=eposta):
+                self.depo.dukkan_sifre_degistir(eposta, self.YENI)
+        self.kaydol()
+        for kisa in ("", "123456789", "x" * 201, None):
+            with self.assertRaises(sunucu.IstekHatasi, msg=repr(kisa)):
+                self.depo.dukkan_sifre_degistir("a@ornek.com", kisa)
+        self.giris("a@ornek.com", self.ESKI_SIFRE)   # değişmedi
+
+    def test_komut_satiri(self):
+        self.kaydol()
+        cikti = io.StringIO()
+        with mock.patch.object(sunucu.getpass, "getpass",
+                               side_effect=[self.YENI, self.YENI]), \
+                redirect_stdout(cikti):
+            sunucu.dukkan_sifre_komutu(self.ayarlar, ["A@Ornek.com "],
+                                       depo=self.depo)
+        self.assertIn("1 açık oturum kapatıldı", cikti.getvalue())
+        self.assertNotIn(self.YENI, cikti.getvalue())
+        self.giris("a@ornek.com", self.YENI)
+
+    def test_komut_satiri_uyusmayan_ya_da_kisa_sifre(self):
+        self.kaydol()
+        for girdiler in ([self.YENI, "baska-sifre-99"], ["kisa", "kisa"]):
+            with mock.patch.object(sunucu.getpass, "getpass",
+                                   side_effect=girdiler), \
+                    self.assertRaises(SystemExit):
+                sunucu.dukkan_sifre_komutu(self.ayarlar, ["a@ornek.com"],
+                                           depo=self.depo)
+        with self.assertRaises(SystemExit):
+            sunucu.dukkan_sifre_komutu(self.ayarlar, ["yok@ornek.com"],
+                                       depo=self.depo)
+        self.giris("a@ornek.com", self.ESKI_SIFRE)
+
+    def test_main_komutu_tanir(self):
+        with mock.patch.object(sunucu, "dukkan_sifre_komutu") as komut, \
+                mock.patch.object(sunucu, "ayarlari_yukle",
+                                  return_value=self.ayarlar), \
+                mock.patch.object(sunucu.sys, "argv",
+                                  ["sunucu.py", "dukkan-sifre", "a@ornek.com"]):
+            sunucu.main()
+        komut.assert_called_once_with(self.ayarlar, ["a@ornek.com"])
 
 class ProgramSayfasiTestleri(DukkanTemeli):
     def test_paket_yokken_yakinda(self):

@@ -792,6 +792,26 @@ class Depo:
                       (f"d{dukkan_id}", dukkan_id))
             return dukkan_id
 
+    def dukkan_sifre_degistir(self, eposta, sifre):
+        """Dükkânın şifresini değiştirir (yönetici komutu `dukkan-sifre`).
+
+        Dükkânın açık oturumları kapanır; programın cihaz anahtarları
+        geçerli kalır (dükkânın işi durmaz). Dönüş: kapatılan oturum sayısı.
+        """
+        if not isinstance(sifre, str) or not 10 <= len(sifre) <= 200:
+            raise IstekHatasi("Şifre 10-200 karakter olmalı.")
+        ozet = sifre_ozetle(sifre)
+        with self.kilit:
+            satir = self._bir("SELECT id FROM dukkan WHERE eposta=?",
+                              (eposta,))
+            if not satir:
+                raise IstekHatasi("Bu e-posta ile kayıtlı dükkân yok.", 404)
+            self._yap("UPDATE dukkan SET sifre_ozet=? WHERE id=?",
+                      (ozet, satir["id"]))
+            return self._yap(
+                "DELETE FROM oturum WHERE tur='dukkan' AND sahip_id=?",
+                (satir["id"],)).rowcount
+
     def dukkan_durum_ayarla(self, dukkan_id, durum):
         self._yap("UPDATE dukkan SET durum=? WHERE id=? AND varsayilan=0",
                   (durum, dukkan_id))
@@ -2337,14 +2357,39 @@ def yonetici_ekle_komutu(ayarlar):
     print("Yönetici hesabı hazır.")
 
 
+def dukkan_sifre_komutu(ayarlar, argumanlar, depo=None):
+    """`sunucu.py dukkan-sifre <eposta>`: şifresini unutan dükkânın şifresini
+    sıfırlar. Yeni şifre iki kez sorulur, ekrana yazılmaz ve hiçbir yere
+    kaydedilmez (yalnız scrypt özeti). Dükkânın açık oturumları kapanır;
+    programdaki cihaz anahtarları geçerli kalır."""
+    eposta = (argumanlar[0] if argumanlar
+              else input("Dükkân e-postası: ")).strip().lower()
+    if not EPOSTA.fullmatch(eposta):
+        raise SystemExit("Geçersiz e-posta.")
+    depo = depo or Depo(ayarlar)
+    if not depo.dukkan_giris_bilgisi(eposta):
+        raise SystemExit("Bu e-posta ile kayıtlı dükkân yok.")
+    sifre = getpass.getpass("Yeni şifre (en az 10 karakter): ")
+    if len(sifre) < 10 or sifre != getpass.getpass("Yeni şifre (tekrar): "):
+        raise SystemExit("Şifre kısa ya da iki giriş uyuşmuyor.")
+    try:
+        kapanan = depo.dukkan_sifre_degistir(eposta, sifre)
+    except IstekHatasi as e:
+        raise SystemExit(e.mesaj)
+    print(f"Şifre değişti; {kapanan} açık oturum kapatıldı. Programdaki "
+          f"cihaz anahtarları geçerli kalır.")
+
 def main():
     ayarlar = ayarlari_yukle()
     if len(sys.argv) > 1:
         if sys.argv[1] == "yonetici-ekle":
             yonetici_ekle_komutu(ayarlar)
             return
+        if sys.argv[1] == "dukkan-sifre":
+            dukkan_sifre_komutu(ayarlar, sys.argv[2:])
+            return
         raise SystemExit("Bilinmeyen komut. Kullanım: sunucu.py "
-                         "[yonetici-ekle]")
+                         "[yonetici-ekle | dukkan-sifre <eposta>]")
     sunucu = sunucu_baslat(ayarlar)
     adres = f"http://{ayarlar['dinleme_adresi']}:{ayarlar['port']}"
     print("Fotokopi yükleme sunucusu çalışıyor (sürüm 4).")

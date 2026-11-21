@@ -332,6 +332,20 @@ integrity doğrulandı). Sunucuya giden pdf.js: `site/vendor/pdfjs/`
 `ayarlar.json`, `veri/` ve `program/` canlıda kalır; depodan kopyalanmaz.
 Kurulan commit'i not etmek için: `git -C /root/copyg-repo log -1 --oneline`.
 
+### Bakım komutları (sürüm 4)
+
+Komutlar servis kullanıcısıyla çalıştırılır (veritabanı dosyaları `copyg`
+kullanıcısına aittir; root ile çalışınca yeni dosyalar root'a geçebilir).
+Şifreler ekrana yazılmaz, hiçbir yere kaydedilmez (yalnız scrypt özeti).
+
+    cd /opt/copyg/v4/sunucu
+    sudo -u copyg python3 sunucu.py yonetici-ekle               # yönetici aç / şifresini değiştir
+    sudo -u copyg python3 sunucu.py dukkan-sifre <eposta>       # dükkân şifresini sıfırla
+
+`dukkan-sifre`: yeni şifre iki kez sorulur (en az 10 karakter). Dükkânın
+açık panel oturumları kapanır; programdaki cihaz anahtarları geçerli kalır,
+dükkânın iş alması durmaz. Servisi durdurmak gerekmez.
+
 ### Programı indir sayfası
 
 `https://copyg.tech/program` herkese açık. Paket yokken "Yakında" yazar.
