@@ -231,7 +231,8 @@ class Uygulama:
         # ayarlar.json: yazıcı adları ve sunucu bilgisi (yoksa oluşturulur)
         self.ayar_uyarilari = []
         self.ayarlar = self.ayar_deposu.ayarlari_oku(self.ayar_uyarilari)
-        sayac.renk_esigi_ayarla(self.ayarlar["renk_esigi"])
+        # Renk eşiği sabittir (site ile aynı); ayarlar.json'daki
+        # "renk_esigi" artık uygulanmaz.
         self.satirlar = []            # tablodaki satır bilgileri (sözlükler)
         self.iid_mapla = {}           # tablo satır kimliği -> satır sözlüğü
         self.ekli_yollar = set()      # eklenmiş dosyaların anahtarları
@@ -516,10 +517,6 @@ class Uygulama:
         onceki = self.ayarlar
         self.ayarlar = ayarlar
         self.fiyatlar = fiyatlar
-        try:
-            sayac.renk_esigi_ayarla(ayarlar["renk_esigi"])
-        except ValueError:
-            pass
         self.soffice_yolu = sayac.libreoffice_bul(
             ayarlar.get("libreoffice_yolu"))
         self.ofis_cevirici = yazdir.ofis_cevirici_adi(self.soffice_yolu)

@@ -215,7 +215,11 @@ Eski çalışma kopyası `/root/copyg-v4/sunucu` artık kaynak değildir. Kurulu
 - Müşteri sayfası `https://copyg.tech/d/<kod>`: dosya seç → önizle ve
   ayarla → fiyatı gör → gönder → sıra numarası. PDF sayfaları tarayıcıda
   pdf.js ile çizilir, renk taraması tarayıcıda yapılır, tahmini fiyat anında
-  güncellenir; "Kesin tutarı dükkan onaylar" notu görünür.
+  güncellenir; "Kesin tutarı dükkan onaylar" notu görünür. "Gönder" taramayı
+  beklemez: taraması bitmemiş dosyada yarım renk listesi gönderilmez
+  (siyah-beyaz seçimde sayfa sayısı gider ve tahmin kesindir; renkli seçimde
+  tahmin verilmez, fiyatı dükkân programı hesaplar). Renk kuralı programla
+  aynıdır: renkli alan %0,5'i geçmezse sayfa siyah-beyaz.
 - Ana sayfa `/` geçiş süresince **varsayılan dükkanın** (eski tek dükkan)
   yükleme sayfasıdır; eski QR'lar çalışmaya devam eder.
 - Veri SQLite'ta: `veri/copyg.db`. Dosyalar `veri/dosyalar/d<id>/<iş>/`.
@@ -228,6 +232,13 @@ Eski çalışma kopyası `/root/copyg-v4/sunucu` artık kaynak değildir. Kurulu
   Panel/yönetim değişiklikleri `X-CSRF` başlığı ister; giriş/kayıt yalnız
   JSON kabul eder. 15 dakikada IP ve e-posta başına 10 hatalı giriş, IP
   başına saatte 5 kayıt.
+- **Yönetici için iki adımlı doğrulama (C9, isteğe bağlı).** Açıksa
+  `POST /api/hesap/giris` şifre doğruysa `kod` alanını da ister (telefondaki
+  doğrulama uygulamasının 6 haneli kodu, TOTP/RFC 6238, 30 sn, ±1 adım).
+  Kod yoksa 401 `{"kod_gerekli": true, "kod_yanlis": false}`; yanlışsa 401
+  `{"kod_gerekli": true, "kod_yanlis": true}` ve hatalı giriş sayılır. Aynı
+  kod iki kez geçmez. Dükkân girişi değişmedi. Gizli anahtar `yonetici`
+  tablosunda (`totp_gizli`, `totp_son_adim`); sütunlar açılışta eklenir.
 - Yeni sınırlar (ayarlar.json'a eklenmedi, varsayılanlar geçerli):
   `dukkan_depolama_limiti_mb` 512, `dukkan_saatlik_yukleme_limiti` 300,
   `eski_anahtar_gecerli` true, `ana_sayfa_varsayilan_dukkan` true,
@@ -327,6 +338,29 @@ integrity doğrulandı). Sunucuya giden pdf.js: `site/vendor/pdfjs/`
 
 `ayarlar.json`, `veri/` ve `program/` canlıda kalır; depodan kopyalanmaz.
 Kurulan commit'i not etmek için: `git -C /root/copyg-repo log -1 --oneline`.
+
+### Bakım komutları (sürüm 4)
+
+Komutlar servis kullanıcısıyla çalıştırılır (veritabanı dosyaları `copyg`
+kullanıcısına aittir; root ile çalışınca yeni dosyalar root'a geçebilir).
+Şifreler ekrana yazılmaz, hiçbir yere kaydedilmez (yalnız scrypt özeti).
+
+    cd /opt/copyg/v4/sunucu
+    sudo -u copyg python3 sunucu.py yonetici-ekle               # yönetici aç / şifresini değiştir
+    sudo -u copyg python3 sunucu.py dukkan-sifre <eposta>       # dükkân şifresini sıfırla
+    sudo -u copyg python3 sunucu.py yonetici-2fa <eposta>       # yönetici iki adımlı doğrulamayı aç
+    sudo -u copyg python3 sunucu.py yonetici-2fa <eposta> --kapat   # kapat (telefon kaybolursa)
+
+`dukkan-sifre`: yeni şifre iki kez sorulur (en az 10 karakter). Dükkânın
+açık panel oturumları kapanır; programdaki cihaz anahtarları geçerli kalır,
+dükkânın iş alması durmaz. Servisi durdurmak gerekmez.
+
+`yonetici-2fa`: uç birimde bir QR ve gizli anahtar çıkar; telefondaki
+doğrulama uygulamasıyla (Google Authenticator, Microsoft Authenticator,
+Aegis...) okutulur, uygulamanın gösterdiği kod girilir. Kod tutmazsa hiçbir
+şey kaydedilmez. Açıldıktan sonra yönetici girişi şifreden sonra kodu da
+ister. Gizli anahtar ekranda göründüğü için komut başkasının göremeyeceği
+bir oturumda çalıştırılmalı; ekran görüntüsü paylaşılmamalı.
 
 ### Programı indir sayfası
 

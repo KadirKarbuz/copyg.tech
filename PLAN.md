@@ -386,11 +386,13 @@ Fazlar:
    (D0).
 1. ◐ Kritik: ✅ kopya sayısı her baskıda (C2), ✅ pencere donmasın (C4),
    ✅ QR dükkânın kendi adresine (C1), ✅ basılmamış site işini silme
-   güvenliği (C5), ✅ siteden gelen işi tek bilgisayar alır (C3) — kod
-   bitti, birleştirme ve canlıya kurulum bekliyor; ⏳ eski anahtar ve
-   varsayılan dükkân kapanır (V1, VPS ajanında).
-2. ⏳ Önemli: küçük renk kuralı (C6), "Gönder" taramayı beklemesin (C7),
-   şifre sıfırlama komutu (C8), yöneticiye iki adımlı doğrulama (C9), D1–D4.
+   güvenliği (C5), ✅ siteden gelen işi tek bilgisayar alır (C3) —
+   `main`'de, canlıya kurulum bekliyor; ⏳ eski anahtar ve varsayılan
+   dükkân kapanır (V1, VPS ajanında).
+2. ◐ Önemli: ✅ küçük renk kuralı (C6), ✅ "Gönder" taramayı beklemesin
+   (C7), ✅ şifre sıfırlama komutu (C8), ✅ yöneticiye iki adımlı doğrulama
+   (C9) — kod bitti, birleştirme ve canlıya kurulum bekliyor; ⏳ D1–D4
+   (DeepSeek).
 3. ⏳ Küçük düzeltmeler ve belgeler: D5–D13.
 4. ⏳ Sunucu bakımı: V2–V6.
 5. ⏳ Paket ve dükkân denemesi: SumatraPDF, Windows testleri ve EXE, paket

@@ -18,8 +18,10 @@ Bütün ayarlar `sunucu/ayarlar.json` dosyasındadır. Veri SQLite'tadır
 (`veri/copyg.db`). Bağımlılık: yalnızca Python standart kütüphanesi.
 """
 
+import base64
 import getpass
 import hashlib
+import hmac
 import io
 import json
 import math
@@ -27,6 +29,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import struct
 import sys
 import threading
 import time
@@ -169,6 +172,43 @@ def sifre_dogrula(sifre, kayitli):
 
 def anahtar_ozeti(anahtar):
     return hashlib.sha256(anahtar.encode("utf-8")).hexdigest()
+
+
+# İki adımlı doğrulama (TOTP, RFC 6238): telefondaki doğrulama uygulaması
+# (Google/Microsoft Authenticator, Aegis...) 30 saniyede bir değişen 6 haneli
+# kod üretir. HMAC-SHA1; yalnız standart kütüphane. Şimdilik yalnız yönetici.
+TOTP_ADIM_SANIYE = 30
+
+
+def totp_gizli_uret():
+    """Yeni gizli anahtar: 20 rastgele bayt, base32 (32 harf)."""
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii")
+
+
+def totp_kodu(gizli, adim, basamak=6):
+    """Verilen 30 saniyelik adımın kodu (RFC 6238 / RFC 4226)."""
+    anahtar = base64.b32decode(gizli.upper() + "=" * (-len(gizli) % 8))
+    ozet = hmac.new(anahtar, struct.pack(">Q", adim), hashlib.sha1).digest()
+    kayma = ozet[-1] & 0x0F
+    sayi = struct.unpack(">I", ozet[kayma:kayma + 4])[0] & 0x7FFFFFFF
+    return str(sayi % 10 ** basamak).zfill(basamak)
+
+
+def totp_adimi_bul(gizli, kod, adim, son_adim):
+    """Kod şimdiki adımın ya da saat kayması için bir öncesinin/sonrasının
+    koduysa o adımı döndürür, değilse None. son_adim ve öncesi (kullanılmış
+    kodlar) kabul edilmez."""
+    if not isinstance(kod, str):
+        return None
+    kod = kod.replace(" ", "")
+    if not re.fullmatch(r"[0-9]{6}", kod):
+        return None
+    for aday in (adim, adim - 1, adim + 1):
+        if son_adim is not None and aday <= son_adim:
+            continue
+        if hmac.compare_digest(totp_kodu(gizli, aday), kod):
+            return aday
+    return None
 
 
 def fiyatlari_dogrula(ham):
@@ -395,7 +435,7 @@ CREATE INDEX IF NOT EXISTS program_anahtar_dukkan
   ON program_anahtar(dukkan_id);
 CREATE TABLE IF NOT EXISTS yonetici (
   id INTEGER PRIMARY KEY, eposta TEXT UNIQUE NOT NULL,
-  sifre_ozet TEXT NOT NULL);
+  sifre_ozet TEXT NOT NULL, totp_gizli TEXT, totp_son_adim INTEGER);
 CREATE TABLE IF NOT EXISTS oturum (
   ozet TEXT PRIMARY KEY, tur TEXT NOT NULL, sahip_id INTEGER NOT NULL,
   csrf TEXT NOT NULL, bitis TEXT NOT NULL);
@@ -438,6 +478,14 @@ class Depo:
             if "is_alir" not in sutunlar:
                 self.db.execute("ALTER TABLE program_anahtar ADD COLUMN "
                                 "is_alir INTEGER NOT NULL DEFAULT 0")
+            # İki adımlı doğrulama sütunları (2026-11-21'den önceki veriler)
+            sutunlar = {s["name"] for s in self.db.execute(
+                "PRAGMA table_info(yonetici)")}
+            for sutun, tur in (("totp_gizli", "TEXT"),
+                               ("totp_son_adim", "INTEGER")):
+                if sutun not in sutunlar:
+                    self.db.execute(f"ALTER TABLE yonetici ADD COLUMN "
+                                    f"{sutun} {tur}")
         self.varsayilan_id = self._varsayilan_hazirla()
         with self.kilit:  # tek anahtarlı ara sürümden kalanlar cihaza taşınır
             self._yap("INSERT OR IGNORE INTO program_anahtar (dukkan_id, ozet,"
@@ -792,6 +840,26 @@ class Depo:
                       (f"d{dukkan_id}", dukkan_id))
             return dukkan_id
 
+    def dukkan_sifre_degistir(self, eposta, sifre):
+        """Dükkânın şifresini değiştirir (yönetici komutu `dukkan-sifre`).
+
+        Dükkânın açık oturumları kapanır; programın cihaz anahtarları
+        geçerli kalır (dükkânın işi durmaz). Dönüş: kapatılan oturum sayısı.
+        """
+        if not isinstance(sifre, str) or not 10 <= len(sifre) <= 200:
+            raise IstekHatasi("Şifre 10-200 karakter olmalı.")
+        ozet = sifre_ozetle(sifre)
+        with self.kilit:
+            satir = self._bir("SELECT id FROM dukkan WHERE eposta=?",
+                              (eposta,))
+            if not satir:
+                raise IstekHatasi("Bu e-posta ile kayıtlı dükkân yok.", 404)
+            self._yap("UPDATE dukkan SET sifre_ozet=? WHERE id=?",
+                      (ozet, satir["id"]))
+            return self._yap(
+                "DELETE FROM oturum WHERE tur='dukkan' AND sahip_id=?",
+                (satir["id"],)).rowcount
+
     def dukkan_durum_ayarla(self, dukkan_id, durum):
         self._yap("UPDATE dukkan SET durum=? WHERE id=? AND varsayilan=0",
                   (durum, dukkan_id))
@@ -918,8 +986,35 @@ class Depo:
                       "sifre_ozet=excluded.sifre_ozet", (eposta, ozet))
 
     def yonetici_giris_bilgisi(self, eposta):
-        return self._bir("SELECT id, sifre_ozet FROM yonetici WHERE eposta=?",
-                         (eposta,))
+        return self._bir("SELECT id, sifre_ozet, totp_gizli, totp_son_adim "
+                         "FROM yonetici WHERE eposta=?", (eposta,))
+
+    def yonetici_totp_ayarla(self, eposta, gizli, son_adim=None):
+        """İki adımlı doğrulamayı açar (gizli anahtar) ya da kapatır (None).
+        son_adim: açarken onaylanan kodun adımı (o kod girişte geçmez)."""
+        imlec = self._yap("UPDATE yonetici SET totp_gizli=?, totp_son_adim=? "
+                          "WHERE eposta=?", (gizli, son_adim, eposta))
+        if not imlec.rowcount:
+            raise IstekHatasi("Bu e-posta ile yönetici yok.", 404)
+
+    def totp_adimi(self):
+        return int(self.simdi().timestamp()) // TOTP_ADIM_SANIYE
+
+    def yonetici_totp_dogrula(self, yonetici_id, kod):
+        """Girişteki kodu denetler. Kabul edilen adım kaydedilir; aynı kod
+        (ve daha eski kodlar) bir daha geçmez."""
+        with self.kilit:
+            satir = self._bir("SELECT totp_gizli, totp_son_adim FROM yonetici"
+                              " WHERE id=?", (yonetici_id,))
+            if not satir or not satir["totp_gizli"]:
+                return False
+            adim = totp_adimi_bul(satir["totp_gizli"], kod, self.totp_adimi(),
+                                  satir["totp_son_adim"])
+            if adim is None:
+                return False
+            self._yap("UPDATE yonetici SET totp_son_adim=? WHERE id=?",
+                      (adim, yonetici_id))
+            return True
 
     def oturum_ac(self, tur, sahip_id):
         jeton, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
@@ -2244,6 +2339,20 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                              bilgi["sifre_ozet"] if bilgi else None):
             sinir.basarisiz(*anahtarlar)
             raise IstekHatasi("E-posta ya da şifre yanlış.", 401)
+        if tur == "yonetici" and bilgi.get("totp_gizli"):
+            # İki adımlı doğrulama: şifre doğru, telefondaki kod da gerekli.
+            kod = veri.get("kod")
+            if kod is None or kod == "":
+                self._json({"basarili": False, "hata": "Doğrulama kodu "
+                            "gerekli.", "kod_gerekli": True,
+                            "kod_yanlis": False}, 401)
+                return
+            if not depo.yonetici_totp_dogrula(bilgi["id"], kod):
+                sinir.basarisiz(*anahtarlar)
+                self._json({"basarili": False, "hata": "Doğrulama kodu "
+                            "yanlış ya da kullanılmış.", "kod_gerekli": True,
+                            "kod_yanlis": True}, 401)
+                return
         jeton, _ = depo.oturum_ac(tur, bilgi["id"])
         self._json({"basarili": True, "tur": tur,
                     "yonlendir": "/yonetim" if tur == "yonetici"
@@ -2337,14 +2446,101 @@ def yonetici_ekle_komutu(ayarlar):
     print("Yönetici hesabı hazır.")
 
 
+def dukkan_sifre_komutu(ayarlar, argumanlar, depo=None):
+    """`sunucu.py dukkan-sifre <eposta>`: şifresini unutan dükkânın şifresini
+    sıfırlar. Yeni şifre iki kez sorulur, ekrana yazılmaz ve hiçbir yere
+    kaydedilmez (yalnız scrypt özeti). Dükkânın açık oturumları kapanır;
+    programdaki cihaz anahtarları geçerli kalır."""
+    eposta = (argumanlar[0] if argumanlar
+              else input("Dükkân e-postası: ")).strip().lower()
+    if not EPOSTA.fullmatch(eposta):
+        raise SystemExit("Geçersiz e-posta.")
+    depo = depo or Depo(ayarlar)
+    if not depo.dukkan_giris_bilgisi(eposta):
+        raise SystemExit("Bu e-posta ile kayıtlı dükkân yok.")
+    sifre = getpass.getpass("Yeni şifre (en az 10 karakter): ")
+    if len(sifre) < 10 or sifre != getpass.getpass("Yeni şifre (tekrar): "):
+        raise SystemExit("Şifre kısa ya da iki giriş uyuşmuyor.")
+    try:
+        kapanan = depo.dukkan_sifre_degistir(eposta, sifre)
+    except IstekHatasi as e:
+        raise SystemExit(e.mesaj)
+    print(f"Şifre değişti; {kapanan} açık oturum kapatıldı. Programdaki "
+          f"cihaz anahtarları geçerli kalır.")
+
+def uc_birim_qr(metin):
+    """QR kodu uç birimde yarım blok karakterlerle çizer. Renkler açıkça
+    verilir (beyaz zemin, siyah kare); koyu temalı uç birimde de okunur."""
+    kare = qrkod.QR(metin.encode("utf-8")).m
+    kenar = 2
+    boy = len(kare) + 2 * kenar
+
+    def koyu(y, x):
+        y, x = y - kenar, x - kenar
+        return 0 <= y < len(kare) and 0 <= x < len(kare) and kare[y][x]
+
+    satirlar = []
+    for y in range(0, boy, 2):
+        parca = []
+        for x in range(boy):
+            ust = "30" if koyu(y, x) else "97"
+            alt = "40" if koyu(y + 1, x) else "107"
+            parca.append(f"\x1b[{ust};{alt}m\u2580")
+        satirlar.append("".join(parca) + "\x1b[0m")
+    return "\n".join(satirlar)
+
+
+def yonetici_2fa_komutu(ayarlar, argumanlar, depo=None):
+    """`sunucu.py yonetici-2fa <eposta> [--kapat]`: yönetici girişine iki
+    adımlı doğrulamayı açar ya da kapatır. Açarken telefon uygulamasıyla
+    okutulacak QR ve gizli anahtar gösterilir; uygulamanın ürettiği kod
+    doğru girilmeden hiçbir şey kaydedilmez."""
+    kapat = "--kapat" in argumanlar
+    kalan = [a for a in argumanlar if a != "--kapat"]
+    eposta = (kalan[0] if kalan
+              else input("Yönetici e-postası: ")).strip().lower()
+    depo = depo or Depo(ayarlar)
+    if not depo.yonetici_giris_bilgisi(eposta):
+        raise SystemExit("Bu e-posta ile yönetici yok.")
+    if kapat:
+        depo.yonetici_totp_ayarla(eposta, None)
+        print("İki adımlı doğrulama kapatıldı; giriş yalnız şifreyle.")
+        return
+    gizli = totp_gizli_uret()
+    uri = (f"otpauth://totp/copyg.tech:{quote(eposta)}?secret={gizli}"
+           f"&issuer=copyg.tech&algorithm=SHA1&digits=6&period=30")
+    print("Telefondaki doğrulama uygulamasıyla (Google Authenticator, "
+          "Microsoft Authenticator, Aegis...) bu kodu okutun:\n")
+    print(uc_birim_qr(uri))
+    print("\nOkutamazsanız anahtarı elle girin (kimseyle paylaşmayın):")
+    print("  " + " ".join(gizli[i:i + 4] for i in range(0, len(gizli), 4)))
+    print("  " + uri + "\n")
+    kod = input("Uygulamanın gösterdiği 6 haneli kod: ")
+    adim = totp_adimi_bul(gizli, kod.strip(), depo.totp_adimi(), None)
+    if adim is None:
+        raise SystemExit("Kod tutmadı; iki adımlı doğrulama AÇILMADI. "
+                         "Telefonun saatini denetleyip yeniden deneyin.")
+    depo.yonetici_totp_ayarla(eposta, gizli, adim)
+    print("İki adımlı doğrulama açıldı. Yönetici girişi artık telefondaki "
+          "kodu da ister. Telefon kaybolursa: sunucu.py yonetici-2fa "
+          f"{eposta} --kapat")
+
+
 def main():
     ayarlar = ayarlari_yukle()
     if len(sys.argv) > 1:
         if sys.argv[1] == "yonetici-ekle":
             yonetici_ekle_komutu(ayarlar)
             return
+        if sys.argv[1] == "dukkan-sifre":
+            dukkan_sifre_komutu(ayarlar, sys.argv[2:])
+            return
+        if sys.argv[1] == "yonetici-2fa":
+            yonetici_2fa_komutu(ayarlar, sys.argv[2:])
+            return
         raise SystemExit("Bilinmeyen komut. Kullanım: sunucu.py "
-                         "[yonetici-ekle]")
+                         "[yonetici-ekle | dukkan-sifre <eposta> | "
+                         "yonetici-2fa <eposta> [--kapat]]")
     sunucu = sunucu_baslat(ayarlar)
     adres = f"http://{ayarlar['dinleme_adresi']}:{ayarlar['port']}"
     print("Fotokopi yükleme sunucusu çalışıyor (sürüm 4).")
