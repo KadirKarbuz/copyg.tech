@@ -286,26 +286,27 @@ def site_fiyati_coz(deger):
 def site_fiyati_notu(satir):
     """Sitenin tahmini fiyatı programın hesabından farklıysa Not'a yazar.
 
-    `satir["not_temel"]` ilk çağrıda saklanır; böylece fiyat değişip
-    yeniden hesaplandığında eski karşılaştırma metni birikmez.
-    Satırın güncel `not` değerini döndürür.
+    Temel not her çağrıda güncel `satir["not"]`tan çıkarılır; yalnız bu
+    fonksiyonun daha önce eklediği metin (`satir["site_notu_eki"]`) sondan
+    kesilir. Böylece sayım sonradan "HATA"/"TAHMİNİ" yazsa da kaybolmaz ve
+    karşılaştırma metni birikmez. Satırın güncel `not` değerini döndürür.
     """
-    if "not_temel" not in satir:
-        satir["not_temel"] = satir.get("not") or ""
-    temel = satir["not_temel"]
+    temel = satir.get("not") or ""
+    onceki = satir.get("site_notu_eki") or ""
+    if onceki and temel.endswith(onceki):
+        temel = temel[:-len(onceki)]
+        if temel.endswith("; "):
+            temel = temel[:-2]
+    ek = ""
     site = site_fiyati_coz(satir.get("site_fiyati"))
-    if site is None:
-        satir["not"] = temel
-        return temel
-    burada = float(satir.get("fiyat") or 0.0)
-    if abs(site - burada) > 0.005:
-        ek = (f"Site tahmini {sayac.para(site)} TL; "
-              f"burada {sayac.para(burada)} TL")
-        satir["not"] = (temel + "; " if temel else "") + ek
-    else:
-        satir["not"] = temel
+    if site is not None:
+        burada = float(satir.get("fiyat") or 0.0)
+        if abs(site - burada) > 0.005:
+            ek = (f"Site tahmini {sayac.para(site)} TL; "
+                  f"burada {sayac.para(burada)} TL")
+    satir["not"] = temel + ("; " if temel and ek else "") + ek
+    satir["site_notu_eki"] = ek
     return satir["not"]
-
 
 def hizmet_gonderisi(ayarlar):
     """Siteye gönderilecek hizmet bilgisini üretir (gizli anahtar YOK).

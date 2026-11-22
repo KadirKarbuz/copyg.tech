@@ -208,6 +208,32 @@ class SiteFiyatiTestleri(unittest.TestCase):
             ayar_yonetimi.site_fiyati_notu(satir)
             self.assertEqual(satir["not"], "", deger)
 
+    def _sonradan_yazilan(self, yeni_not):
+        satir = {"not": "", "fiyat": 0.0, "site_fiyati": 12.5}
+        ayar_yonetimi.site_fiyati_notu(satir)      # sayım bitmeden "Uygula"
+        satir["not"] = yeni_not                     # sayıcı üzerine yazar
+        ayar_yonetimi.site_fiyati_notu(satir)
+        return satir["not"]
+
+    def test_sayim_sonradan_hata_yazarsa_korunur(self):
+        notu = self._sonradan_yazilan("HATA: bozuk dosya")
+        self.assertTrue(notu.startswith("HATA"), notu)
+        self.assertEqual(notu.count("Site tahmini"), 1)
+
+    def test_sayim_sonradan_tahmini_yazarsa_korunur(self):
+        notu = self._sonradan_yazilan("TAHMİNİ")
+        self.assertTrue(notu.startswith("TAHMİNİ"), notu)
+        self.assertEqual(notu.count("Site tahmini"), 1)
+
+    def test_basarili_sayimda_ek_tekrarlanmaz(self):
+        satir = {"not": "", "fiyat": 10.0, "site_fiyati": 12.5}
+        ayar_yonetimi.site_fiyati_notu(satir)
+        for fiyat in (11.0, 9.0, 8.0):
+            satir["fiyat"] = fiyat
+            ayar_yonetimi.site_fiyati_notu(satir)
+        self.assertEqual(satir["not"].count("Site tahmini"), 1)
+        self.assertIn("burada 8", satir["not"])
+
     def test_metin_sayi_kabul_edilir(self):
         self.assertEqual(ayar_yonetimi.site_fiyati_coz("12,5"), 12.5)
         self.assertIsNone(ayar_yonetimi.site_fiyati_coz("nan"))
