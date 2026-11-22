@@ -389,11 +389,12 @@ Fazlar:
    güvenliği (C5), ✅ siteden gelen işi tek bilgisayar alır (C3) —
    `main`'de, canlıya kurulum bekliyor; ⏳ eski anahtar ve varsayılan
    dükkân kapanır (V1, VPS ajanında).
-2. ◐ Önemli: ✅ küçük renk kuralı (C6), ✅ "Gönder" taramayı beklemesin
-   (C7), ✅ şifre sıfırlama komutu (C8), ✅ yöneticiye iki adımlı doğrulama
-   (C9) — kod bitti, birleştirme ve canlıya kurulum bekliyor; ⏳ D1–D4
-   (DeepSeek).
-3. ⏳ Küçük düzeltmeler ve belgeler: D5–D13.
+2. ✅ Önemli: küçük renk kuralı (C6), "Gönder" taramayı beklemesin (C7),
+   şifre sıfırlama komutu (C8), yöneticiye iki adımlı doğrulama (C9) —
+   `main`'de; D1–D4 — kod bitti, birleştirme bekliyor. Hepsi canlıya
+   kurulum bekliyor.
+3. ✅ Küçük düzeltmeler ve belgeler: D5–D13 — kod bitti, birleştirme
+   bekliyor.
 4. ⏳ Sunucu bakımı: V2–V6.
 5. ⏳ Paket ve dükkân denemesi: SumatraPDF, Windows testleri ve EXE, paket
    0.9, uçtan uca prova, Sürüm 3'teki 10 satırlık baskı tablosu.

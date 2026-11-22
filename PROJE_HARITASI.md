@@ -42,33 +42,36 @@ Son güncelleme: 2026-11-19
 Günlük satırı biçimi: `tarih — kim — ne değişti (hangi dosyalar)`.
 Yalnızca okuma yapan oturum satır eklemez.
 
-## Şu anki durum (2026-11-21)
+## Şu anki durum (2026-11-22)
 
 Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
 
 - **Düzeltme planı (2026-11-19).** 19 Kasım incelemesinin bulguları 35
-  göreve bağlandı; kartlar ve kararlar `gorevler/` (`BENIOKU.md`). Faz 0
-  (C0) ve Faz 1 (C1–C5) `main`'de (PR #2). **Faz 2'nin Claude işleri bitti,
-  PR bekliyor:** C6 (renkli alan %0,5'i geçmezse sayfa siyah-beyaz; program
-  ve site aynı kural; renk eşiği ayarı kalktı), C7 ("Gönder" taramayı
-  beklemez; ayrıca pdf.js 6'da PDF kartı kaldırılamıyor / "Yeni dosya
-  gönder" çalışmıyordu, düzeldi), C8 (`sunucu.py dukkan-sifre`), C9
-  (yönetici girişine isteğe bağlı iki adımlı doğrulama, `sunucu.py
-  yonetici-2fa`). Aynı PR'da Minecraft kart düzeltmesi de var (VPS ajanı
-  yeniden çalışmadan önce birleşmeli). Bekleyen: DeepSeek listesi (D0–D13,
-  kullanıcının bilgisayarında), VPS listesi (V1–V6), canlıya kurulum.
-- **Testler (2026-11-21): 315, hepsi geçiyor** (test_hesap 80, test_yazdir
-  19, test_baglanti 20, test_ayarlar 28, test_dukkan 34, sunucu.test_sunucu
-  50, sunucu.test_dukkan 84; JS testleri için `COPYG_NODE`). Program sanal
-  ekranda açıldı (QR, silinenler, iş almayan bilgisayar, Ayarlar kaydı);
-  müşteri sayfası ve giriş sayfası Chromium'da yerel sunucuyla denendi.
-- **Canlıya kurulum gerekiyor (birleşince):** Faz 1 + Faz 2 sunucu
-  dosyaları: `sunucu.py`, `site/panel.js`, `site/panel.html`,
-  `site/diller.js`, `site/fiyat.js`, `site/uygulama.js`, `site/giris.html`,
-  `site/hesap.js`. Yeni veritabanı sütunları açılışta kendiliğinden eklenir.
-  Yeni program sürümü olmadan da site eskisi gibi çalışır; renk kuralı
-  sitede ve programda aynı anda değişmeli (program paketi D-listesinden
-  sonra yenilenir).
+  göreve bağlandı; kartlar ve kararlar `gorevler/` (`BENIOKU.md`). Faz 0,
+  Faz 1 (C1–C5) ve Faz 2'nin Claude işleri (C6–C9) `main`'de (PR #2, #3).
+  **D1–D13 bitti, PR bekliyor** (22 Kasım kararıyla DeepSeek yerine Claude
+  yaptı): ZIP içindekiler ayrı sayılır ve eski `/api/yukle` kapanır (D1),
+  seçili işlerin toplamı (D2), eski yerel kayıt budaması (D3), site notu
+  HATA'yı silmez (D4), LibreOffice geçici klasörü (D5), yazdırma sürerken
+  kapatma sorusu (D6), panelde A3 çarpanı (D7), "foto" gizli (D8), resimli
+  adımlar (D9), elle eklenen işe E-numarası (D10), `hata.log` (D11),
+  kullanım notları (D12), belge tutarlılığı (D13). Bekleyen: VPS listesi
+  (V1–V6, VPS ajanı), canlıya kurulum, paket ve dükkân denemesi (P1–P5).
+- **Testler (2026-11-22): 343, hepsi geçiyor** (test_hesap 86, test_yazdir
+  21, test_baglanti 27, test_ayarlar 34, test_dukkan 34, sunucu.test_sunucu
+  53, sunucu.test_dukkan 88; JS testleri için `COPYG_NODE`). Program sanal
+  ekranda açıldı (QR, silinenler, Ayarlar kaydı, seçili toplam, E-numarası,
+  Tk hatasının `hata.log`a yazılması); müşteri, giriş ve panel sayfaları
+  Chromium'da yerel sunucuyla denendi. Gerçek yazıcı ve Windows denemesi
+  yapılmadı.
+- **Canlıya kurulum gerekiyor:** `main`'deki sunucu dosyaları (Faz 1, Faz 2,
+  D1, D7, D8, D9: `sunucu.py`, `site/panel.*`, `site/diller.js`,
+  `site/fiyat.js`, `site/uygulama.js`, `site/giris.html`, `site/hesap.js`,
+  `site/index.html`, `site/stil.css`). Yeni veritabanı sütunları açılışta
+  kendiliğinden eklenir. D1'den sonra `ana_sayfa_varsayilan_dukkan` false
+  iken eski `/api/yukle` 404 döner (V1 bunu false yapar). Program paketi
+  (EXE) P-adımlarında yenilenir; renk kuralı sitede ve programda aynı anda
+  değişmeli.
 - **Site sürüm 4 yayında; kaynağı artık bu depodaki `sunucu/`.** copyg.tech
   `copyg-v4.service` ile `/opt/copyg/v4/sunucu` altından çalışıyor (Caddy →
   127.0.0.1:8766). 2026-11-19'da depodaki `sunucu/` canlı sürüm 4 koduyla
@@ -509,6 +512,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **D-listesi kapandı: durum, test sayısı (343), plan işaretleri** (`PROJE_HARITASI.md`, `PLAN.md`).
 - 2026-11-22 — Claude — **D13: belge tutarlılığı.** `PROJE_HARITASI.md`: dosya tablosu (`VPS_PROMPT.txt` depoda yok, `gereksinimler-test.txt`, `belgeler/`), "Yükleme sunucusu nasıl çalışır" sürüm 4'e göre yeniden yazıldı, test komutu; `PLAN.md` açık soruların cevapları (1, 4, 5, 7); `VPS_KURULUM.md` "Durum" bugüne göre; yeni `belgeler/BENIOKU.md` (hangi PDF eski) ve `gereksinimler-test.txt`. Ayrıca 22 Kasım kararı: kod listesini (D1–D13) DeepSeek değil Claude yaptı (`gorevler/BENIOKU.md`, `gorevler/DEEPSEEK.md`).
 - 2026-11-22 — Claude — **D12: `KULLANIM.txt` ve `KURULUM_NOTU.txt` yeniden yazıldı.** Eski akış (anahtarı elle yazma, fiyatı Not Defteri ile değiştirme) ve kişisel masaüstü yolu kalktı; giriş, Ayarlar sekmeleri, iş alan bilgisayar, QR, E-sıra numarası, seçili toplam, renk kuralı (%0,5), kapatma sorusu, silinenler, `hata.log` anlatıldı (kodla karşılaştırıldı).
 - 2026-11-22 — Claude — **D11: program hata günlüğü.** `YerelKayit.hata_kaydet` beklenmeyen hataları `program_verisi/hata.log`a JSON satırı olarak yazar (1 MB'ta `hata.log.1`, hiç hata fırlatmaz, gizli değer yazmaz); sayım, yazdırma, yoklama, pencere mesajı ve Tk geri çağırma hataları bağlandı (`yerel_kayit.py`, `sayac_gui.py`). Testler: `test_baglanti.HataGunluguTestleri` (3); sanal ekranda Tk hatası denendi.
