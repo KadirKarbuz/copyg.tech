@@ -520,6 +520,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **D12: `KULLANIM.txt` ve `KURULUM_NOTU.txt` yeniden yazıldı.** Eski akış (anahtarı elle yazma, fiyatı Not Defteri ile değiştirme) ve kişisel masaüstü yolu kalktı; giriş, Ayarlar sekmeleri, iş alan bilgisayar, QR, E-sıra numarası, seçili toplam, renk kuralı (%0,5), kapatma sorusu, silinenler, `hata.log` anlatıldı (kodla karşılaştırıldı).
 - 2026-11-22 — Claude — **D11: program hata günlüğü.** `YerelKayit.hata_kaydet` beklenmeyen hataları `program_verisi/hata.log`a JSON satırı olarak yazar (1 MB'ta `hata.log.1`, hiç hata fırlatmaz, gizli değer yazmaz); sayım, yazdırma, yoklama, pencere mesajı ve Tk geri çağırma hataları bağlandı (`yerel_kayit.py`, `sayac_gui.py`). Testler: `test_baglanti.HataGunluguTestleri` (3); sanal ekranda Tk hatası denendi.
 - 2026-11-22 — Claude — **D10: elle eklenen dosyaya yerel sıra numarası.** `YerelKayit.elle_sira_al` günlük E-1, E-2… (`program_verisi/elle_sira.json`, ertesi gün 1'den, kapanıp açılınca sürer); bir kerede eklenen dosyalar aynı numarayı alır (`yerel_kayit.py`, `sayac_gui.dosya_ekle`). Testler: `test_baglanti.ElleSiraTestleri` (3); sanal ekranda denendi.
 - 2026-11-22 — Claude — **D9: müşteri sayfasına resimli adımlar.** Numaralı yuvarlakların yerine telefon / ayar / yazıcı çizimleri (eski sayfadan); `data-i18n` artık `<span>` üzerinde (`sunucu/site/index.html`, `stil.css`). Test: `SiteTestleri.test_musteri_sayfasinda_resimli_adimlar`; Chromium'da görüldü.
