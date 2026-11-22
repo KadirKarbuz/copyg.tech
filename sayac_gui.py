@@ -670,12 +670,19 @@ class Uygulama:
         - Desteklenmeyen türler 'desteklenmiyor' notuyla listede görünür
         """
         yeni = 0
+        numara = None  # bir kerede eklenenler bir müşterinin: aynı numara
         for yol, gosterim in ikililer:
             anahtar = yol_anahtari(yol)
             if anahtar in self.ekli_yollar:
                 continue  # bu dosya listede zaten var
             self.ekli_yollar.add(anahtar)
+            if numara is None:
+                try:
+                    numara = self.yerel.elle_sira_al()
+                except OSError:
+                    numara = ""
             satir = yeni_satir(yol, gosterim)
+            satir["sira"] = numara
             self.satirlar.append(satir)
             self._satir_ekle(satir)
             yeni += 1

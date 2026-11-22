@@ -520,6 +520,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **D10: elle eklenen dosyaya yerel sıra numarası.** `YerelKayit.elle_sira_al` günlük E-1, E-2… (`program_verisi/elle_sira.json`, ertesi gün 1'den, kapanıp açılınca sürer); bir kerede eklenen dosyalar aynı numarayı alır (`yerel_kayit.py`, `sayac_gui.dosya_ekle`). Testler: `test_baglanti.ElleSiraTestleri` (3); sanal ekranda denendi.
 - 2026-11-22 — Claude — **D9: müşteri sayfasına resimli adımlar.** Numaralı yuvarlakların yerine telefon / ayar / yazıcı çizimleri (eski sayfadan); `data-i18n` artık `<span>` üzerinde (`sunucu/site/index.html`, `stil.css`). Test: `SiteTestleri.test_musteri_sayfasinda_resimli_adimlar`; Chromium'da görüldü.
 - 2026-11-22 — Claude — **D8: "Fotoğraf baskısı" arayüzden gizlendi.** Ayarlar → Hizmetler ve dükkân panelinde `foto` anahtarı görünmez; sözleşmede kalır, kaydederken `ayar_yonetimi.hizmetleri_birlestir` mevcut değeri korur (`ayar_yonetimi.py`, `ayarlar_penceresi.py`, `sunucu/site/panel.js`). Testler: `test_ayarlar.HizmetBirlestirmeTestleri` (3), `SiteTestleri.test_panelde_foto_anahtari_gizli`.
 - 2026-11-22 — Claude — **D7: panelde A3 çarpanı.** Dükkân panelinin fiyat tablosuna "A3 çarpanı (A4 tutarı ×)" satırı (`sunucu/site/panel.js`, `diller.js` `f_a3` × 5 dil). Test: `SiteTestleri.test_panelde_a3_carpani`.

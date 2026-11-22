@@ -15,7 +15,7 @@ import tempfile
 import threading
 import unittest
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 KOK = Path(__file__).resolve().parent
@@ -366,6 +366,38 @@ class YerelBudamaTestleri(unittest.TestCase):
         for is_id in (b, c, d, e):
             self.assertTrue(yeniden.var_mi(is_id), is_id[0])
         self.assertEqual(self.yerel.eskileri_buda(simdi=self.SIMDI), 0)
+
+
+class ElleSiraTestleri(unittest.TestCase):
+    """D10: elle eklenen işler günlük E-1, E-2… numarası alır."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def test_gun_icinde_artar_ertesi_gun_sifirlanir(self):
+        bugun = date(2026, 11, 22)
+        self.assertEqual([self.yerel.elle_sira_al(bugun) for _ in range(3)],
+                         ["E-1", "E-2", "E-3"])
+        self.assertEqual(self.yerel.elle_sira_al(date(2026, 11, 23)), "E-1")
+
+    def test_yeniden_acilinca_surer(self):
+        bugun = date(2026, 11, 22)
+        self.yerel.elle_sira_al(bugun)
+        self.yerel.elle_sira_al(bugun)
+        yeniden = yerel_kayit.YerelKayit(self.kok)
+        self.assertEqual(yeniden.elle_sira_al(bugun), "E-3")
+
+    def test_bozuk_dosyada_birden_baslar(self):
+        (self.kok / "elle_sira.json").write_text("bozuk", encoding="utf-8")
+        self.assertEqual(self.yerel.elle_sira_al(date(2026, 11, 22)), "E-1")
+        (self.kok / "elle_sira.json").write_text('{"tarih": 5, "son": "x"}',
+                                                  encoding="utf-8")
+        self.assertEqual(self.yerel.elle_sira_al(date(2026, 11, 22)), "E-1")
 
 
 class SilinenlerTestleri(unittest.TestCase):

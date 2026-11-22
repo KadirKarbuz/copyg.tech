@@ -17,7 +17,7 @@ import json
 import shutil
 import sys
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 VERI_KLASORU = "program_verisi"
@@ -175,6 +175,31 @@ class YerelKayit:
             if silinecek:
                 self._yaz()
         return len(silinecek)
+
+    def elle_sira_al(self, bugun=None):
+        """Elle eklenen iş için günün sıradaki numarası: "E-1", "E-2"…
+
+        Siteden gelen sıra numaralarıyla karışmasın diye "E-" ile başlar;
+        her gün 1'den başlar, program kapanıp açılınca kaldığı yerden sürer.
+        Dosya okunamazsa 1'den başlanır.
+        """
+        bugun = (bugun or date.today()).isoformat()
+        yol = self.klasor / "elle_sira.json"
+        with self.kilit:
+            son = 0
+            try:
+                veri = json.loads(yol.read_text(encoding="utf-8"))
+                if (isinstance(veri, dict) and veri.get("tarih") == bugun
+                        and isinstance(veri.get("son"), int)):
+                    son = veri["son"]
+            except (OSError, ValueError):
+                pass
+            son += 1
+            gecici = yol.with_suffix(".tmp")
+            gecici.write_text(json.dumps({"tarih": bugun, "son": son}),
+                              encoding="utf-8")
+            gecici.replace(yol)
+        return f"E-{son}"
 
     def silinenlere_tasi(self, is_id, simdi=None):
         """Basılmamış site işini tablodan kaldırırken dosyasını saklar.
