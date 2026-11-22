@@ -41,7 +41,7 @@ Ertelenen: IP başına saatlik sınır, tepsi seçimi.
 | Faz | Kod | İş | Kim |
 |---|---|---|---|
 | 0 | C0 | Kurallar ve görev kartları (bu klasör) | Claude |
-| 0 | D0 | VPS'te test ortamı ve çalışma ağacı | DeepSeek |
+| 0 | D0 | Test ortamı (gerek kalmadı; `gereksinimler-test.txt` D13'te eklendi) | — |
 | 1 | C2 | Her baskıda kopya sayısı açıkça (`1x` dahil) | Claude |
 | 1 | C4 | Pencere tek hatada donmasın | Claude |
 | 1 | C1 | QR dükkânın kendi adresine (`/d/<kod>`) | Claude |
@@ -52,15 +52,15 @@ Ertelenen: IP başına saatlik sınır, tepsi seçimi.
 | 2 | C7 | "Gönder" taramayı beklemesin | Claude |
 | 2 | C8 | Yönetici için dükkân şifresi sıfırlama komutu | Claude |
 | 2 | C9 | Yönetici girişine iki adımlı doğrulama | Claude |
-| 2 | D1–D4 | ZIP sayımı ve eski yükleme yolu; seçili toplam; kayıt budama; not kaybı | DeepSeek |
-| 3 | D5–D13 | Küçük düzeltmeler ve belgeler | DeepSeek |
+| 2 | D1–D4 | ZIP sayımı ve eski yükleme yolu; seçili toplam; kayıt budama; not kaybı | Claude (22 Kasım kararı) |
+| 3 | D5–D13 | Küçük düzeltmeler ve belgeler | Claude (22 Kasım kararı) |
 | 4 | V2–V6 | Eski yedekler, gece yedeği, bakım, izleme, bellek ölçümü | VPS ajanı |
 | 5 | P1–P5 | SumatraPDF, Windows testleri ve EXE, paket 0.9, uçtan uca prova, dükkân denemesi | Claude, VPS ajanı, kullanıcı |
 
-**Ajanlar:** VPS ajanı da DeepSeek'tir. `VPS.md` sunucuda (VPS'teki Claude
-Code ile), `DEEPSEEK.md` kullanıcının kendi Windows bilgisayarında (depo
-GitHub'dan klonlanır) yürütülür; ikisi ayrı makinede olduğu için aynı anda
-çalışabilir. `DEEPSEEK.md`, Faz 1 `main`'e birleşince başlar.
+**Ajanlar:** VPS ajanı DeepSeek'tir; `VPS.md` sunucuda (VPS'teki Claude
+Code ile) yürütülür. **22 Kasım kararı:** kod listesi (`DEEPSEEK.md`,
+D1–D13) DeepSeek'e verilmedi, kullanıcının isteğiyle Claude yaptı; kartlar
+kayıt için yerinde duruyor, DeepSeek bu listeyi çalıştırmaz.
 
 **1.0 kapısı:** bütün görevler bitti; 10 satırlık baskı tablosu iki
 Konica'da doğru; dükkân bir tam gün kayıp ya da yanlış baskı olmadan çalıştı.

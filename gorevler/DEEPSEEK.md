@@ -1,5 +1,9 @@
 # DeepSeek — görev listesi ve kurallar
 
+> **22 Kasım 2026: bu liste kapandı.** Kullanıcının kararıyla D1–D13'ü
+> Claude yaptı (D0 gereksiz kaldı). DeepSeek bu listeyi **çalıştırmaz**.
+> Kartlar kayıt için duruyor; yapılanlar `PROJE_HARITASI.md` günlüğünde.
+
 Bu dosya DeepSeek'in iş listesidir. Liste **kullanıcının kendi Windows
 bilgisayarında** (Claude Code ile, depo GitHub'dan klonlanmış) yürütülür;
 sunucuya (VPS) dokunulmaz.

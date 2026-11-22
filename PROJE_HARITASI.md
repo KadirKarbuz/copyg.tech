@@ -187,7 +187,9 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
 | `PLAN.md` | Hedef, makineler, teknik kararlar, sürümler, açık sorular |
 | `PROJE_HARITASI.md` | Bu dosya: özet, şu anki durum, günlük |
 | `VPS_KURULUM.md` | VPS'te (copyg.tech) ne kurulduğu, oradaki ayarlar ve açık sorunlar |
-| `VPS_PROMPT.txt` | VPS'teki kurulum için kullanılan prompt; `sunucu/` dosyaları içine gömülü |
+| `VPS_PROMPT.txt` | Depoda yok (bilerek dışarıda; `.gitignore`). Eski VPS kurulum promptuydu |
+| `gereksinimler-test.txt` | Program testleri için Python paketleri ve sürümleri (`pip install -r`) |
+| `belgeler/` | Eski tarihli PDF raporlar; hangisinin eski olduğu `belgeler/BENIOKU.md`'de |
 | `gorevler/` | Düzeltme planı (1.0'a kadar): `BENIOKU.md` özet ve kararlar; DeepSeek (`DEEPSEEK.md`, `D0`–`D13`) ve VPS ajanı (`VPS.md`, `V1`–`V6`) görev kartları; ajan raporları |
 | `CLAUDE.md` | Yapay zeka oturumları için kısa yönerge; bu dosyaya yönlendirir |
 | `sayac.py` | Çekirdek: sayfa sayma, renk kontrolü, kâğıt ölçüsü, fiyat, baskı özeti, komut satırı sürümü |
@@ -299,40 +301,26 @@ Sayılamayan dosya programı durdurmaz; "Not" sütununda `HATA: ...` olarak kal�
 
 ## Yükleme sunucusu nasıl çalışır
 
-> Sürüm 4 (2026-11-17) ile işler SQLite'a (`veri/copyg.db`) taşındı, dosyalar
-> `veri/dosyalar/d<dükkan>/<iş>/` altında; dükkan kaydı/onayı, panel ve cihaz
-> anahtarları eklendi. Aşağıdaki maddeler temel akışı anlatır; güncel ayrıntı
-> ve API sözleşmesi `VPS_KURULUM.md` içinde.
+Sürüm 4 (çok dükkân). Ayrıntı, API sözleşmesi ve bakım komutları:
+`VPS_KURULUM.md`.
 
-1. `sunucu/sunucu.py` standart kütüphaneyle (ek kurulum istemez) çalışır;
-   ayarları `sunucu/ayarlar.json` dosyasından okur: dinleme adresi, port,
-   gizli anahtar, boyut/aded/zip/saatlik istek sınırları, veri klasörü,
-   silme saati.
-2. Müşteri sayfası (`/`) ve üç varlık (`/stil.css`, `/uygulama.js`,
-   `/diller.js`) `sunucu/site/` klasöründen servis edilir. Dil tarayıcıdan
-   seçilir, elle değiştirilebilir; Farsça ve Arapça sağdan sola.
-3. `POST /api/yukle` multipart gövdeyi alır (`dosya` parçaları + `ayarlar`
-   JSON dizisi). Her dosya için:
-   - uzantı destekleniyor mu, içerik imzası uzantıya uyuyor mu (PDF `%PDF`,
-     resim başlıkları, Office/ZIP `PK`), PDF şifreli mi — uymayan dosya
-     **hemen** reddedilir, tüm gönderim geri alınır (atomik).
-   - dosya adı temizlenir: bütün yazı sistemlerinin harf/rakamları, birleşik
-     işaretler, boşluk ve `. _ -` korunur; yol ayırıcıları, kontrol
-     karakterleri ve öteki işaretler `_` olur; uzunluk sınırlanır. İndirme
-     başlığındaki ad `quote()` ile yüzde kodlanır (HTTP başlığı ASCII olmalı).
-   - `veri/dosyalar/<id>/<ad>` altına yazılır; kayıt `veri/isler.json`a
-     `durum: "bekliyor"` olarak girer.
-4. ZIP tek seviye açılır: içindeki basılabilir dosyalar ayrı iş olur; yol
-   kaçışı (`../`, `C:/`), şifreli girdi ve şişme (`zip_acilmis_limiti_mb`)
-   engellenir; basılamayanlar "atlanan" listesinde müşteriye söylenir.
-5. Sıra numarası gün başına sıfırlanır (`veri/sayac.json`); bir gönderimdeki
-   tüm dosyalar aynı numarayı paylaşır.
-6. IP başına saatlik istek sınırı bellekte tutulur; kişisel veri saklanmaz.
-   Arka plan iş parçacığı `silme_saati` (24) geçen işleri ve klasörlerini
-   siler.
-7. Gövde sınırı aşarsa sunucu istemciye 413 yanıtı verebilmek için gövdeyi
-   (en çok sınırın 3 katı) okuyup atar; erken kapatma Windows'ta bağlantı
-   hatasına yol açıyordu.
+1. `sunucu/sunucu.py` yalnız standart kütüphaneyle çalışır; ayarları
+   `sunucu/ayarlar.json`dan okur (port, sınırlar, `silme_saati` vb.).
+   Veriler SQLite'ta: `veri/copyg.db`; dosyalar `veri/dosyalar/d<dükkân>/<iş>/`.
+2. Dükkân `copyg.tech/kayit`tan kaydolur; yönetici `/yonetim`den onaylar.
+   Dükkân panelinde (`/panel`) açık/kapalı, duyuru, hizmetler, QR, bağlı
+   cihazlar ve "işleri bu bilgisayar alsın" seçimi vardır.
+3. Müşteri dükkânın sayfasını açar: `/d/<kod>` (QR buraya gider). Sayfa
+   dosyaları tarayıcıda tarar, tahmini fiyatı gösterir ve
+   `POST /api/d/<kod>/yukle` ile gönderir. Dosya türü, içerik imzası, şifre,
+   ZIP güvenliği (yol kaçışı, şişme) denetlenir; bir gönderim tek sıra
+   numarası alır (gün başına sıfırlanır).
+4. Dükkân programı e-posta/şifreyle giriş yapıp cihaza özel bir anahtar
+   alır (`X-Anahtar`); işleri yalnız "iş alan" bilgisayar indirir. İş
+   indirilince sunucudan silinir.
+5. Arka plan temizliği `silme_saati` (24 saat) geçen işleri, dosyalarını ve
+   süresi dolmuş oturumları siler. IP ve dükkân başına gönderim sınırları
+   bellekte tutulur; kişisel veri saklanmaz.
 
 ## Veri yapısı
 
@@ -375,12 +363,13 @@ Yöntem, Not. Ayarlar > Görünüm'den hangilerinin görüneceği seçilir.
     python sayac_gui.py                          pencereli sürüm
     python sayac.py "KLASOR" --cift --kopya 3    komut satırı
     python -m unittest test_hesap test_yazdir test_baglanti \
-        test_ayarlar test_dukkan sunucu.test_sunucu       tüm testler (197)
+        test_ayarlar test_dukkan sunucu.test_sunucu sunucu.test_dukkan
+                                                 tüm testler (JS için COPYG_NODE)
     python -m unittest sunucu.test_sunucu        yalnız sunucu testleri
     python sunucu/sunucu.py                      yükleme sunucusu (yerel)
     pyinstaller sayac_gui.spec                   EXE → dist/sayac_gui.exe
 
-Python paketleri: `pypdf`, `pypdfium2`, `Pillow`, `olefile`, `tkinterdnd2`,
+Test paketleri: `gereksinimler-test.txt`. Python paketleri: `pypdf`, `pypdfium2`, `Pillow`, `olefile`, `tkinterdnd2`,
 `pywin32` (312, Word/PowerPoint COM), `cryptography` (50.0.2; `cffi` 2.1.1,
 `pycparser` 3.12). Son ikisi 17 Kasım'da kuruldu ve EXE'ye dahil.
 
@@ -520,6 +509,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **D13: belge tutarlılığı.** `PROJE_HARITASI.md`: dosya tablosu (`VPS_PROMPT.txt` depoda yok, `gereksinimler-test.txt`, `belgeler/`), "Yükleme sunucusu nasıl çalışır" sürüm 4'e göre yeniden yazıldı, test komutu; `PLAN.md` açık soruların cevapları (1, 4, 5, 7); `VPS_KURULUM.md` "Durum" bugüne göre; yeni `belgeler/BENIOKU.md` (hangi PDF eski) ve `gereksinimler-test.txt`. Ayrıca 22 Kasım kararı: kod listesini (D1–D13) DeepSeek değil Claude yaptı (`gorevler/BENIOKU.md`, `gorevler/DEEPSEEK.md`).
 - 2026-11-22 — Claude — **D12: `KULLANIM.txt` ve `KURULUM_NOTU.txt` yeniden yazıldı.** Eski akış (anahtarı elle yazma, fiyatı Not Defteri ile değiştirme) ve kişisel masaüstü yolu kalktı; giriş, Ayarlar sekmeleri, iş alan bilgisayar, QR, E-sıra numarası, seçili toplam, renk kuralı (%0,5), kapatma sorusu, silinenler, `hata.log` anlatıldı (kodla karşılaştırıldı).
 - 2026-11-22 — Claude — **D11: program hata günlüğü.** `YerelKayit.hata_kaydet` beklenmeyen hataları `program_verisi/hata.log`a JSON satırı olarak yazar (1 MB'ta `hata.log.1`, hiç hata fırlatmaz, gizli değer yazmaz); sayım, yazdırma, yoklama, pencere mesajı ve Tk geri çağırma hataları bağlandı (`yerel_kayit.py`, `sayac_gui.py`). Testler: `test_baglanti.HataGunluguTestleri` (3); sanal ekranda Tk hatası denendi.
 - 2026-11-22 — Claude — **D10: elle eklenen dosyaya yerel sıra numarası.** `YerelKayit.elle_sira_al` günlük E-1, E-2… (`program_verisi/elle_sira.json`, ertesi gün 1'den, kapanıp açılınca sürer); bir kerede eklenen dosyalar aynı numarayı alır (`yerel_kayit.py`, `sayac_gui.dosya_ekle`). Testler: `test_baglanti.ElleSiraTestleri` (3); sanal ekranda denendi.

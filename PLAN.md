@@ -422,14 +422,19 @@ fiyat kataloğu (fiyat kasada alınıyor).
 
 1. **Bir kısmı renkli olan dosyada kasada nasıl fiyat alınıyor?** Yalnızca
    renkli sayfalar mı renkli fiyattan, yoksa dosyanın tamamı mı?
+   **Cevap (2026-11-19):** Yalnız gerçekten renkli sayfalar renkli fiyattan;
+   çift yüzde her yüz kendi fiyatını öder; sayfanın %0,5'inden azı renkliyse
+   siyah-beyaz sayılır (görev C6). Fiyatları her dükkân kendisi belirler.
 2. Siyah-beyaz Konica'nın modeli nedir? A3 basıyor mu?
 3. Dükkan bilgisayarında Windows'un hangi sürümü var ve yazıcılar hangi adla
    kurulu? ("Yazıcılar ve tarayıcılar" listesindeki adlar.)
 4. O bilgisayarda Microsoft Office (Word ve PowerPoint) kurulu mu? Kuruluysa
-   LibreOffice gerekmez.
-5. Yükleme sayfası için alan adı var mı?
+   LibreOffice gerekmez. **Cevap (2026-11-19):** Dükkânda Microsoft Office var.
+5. Yükleme sayfası için alan adı var mı? **Cevap (2026-11-19):** Alan adı:
+   copyg.tech (kurulu).
 6. Makinelerde çalışmayan özellikler hangileri? (çift yüz, tepsi, zımba)
-7. C750i'de A3 kâğıt hangi tepside duruyor?
+7. C750i'de A3 kâğıt hangi tepside duruyor? **Cevap (2026-11-19):**
+   Tepsiler değişiyor; tepsi seçimi 1.0'dan sonraya bırakıldı.
 
 1. soru Sürüm 1'i etkiler. Diğerleri Sürüm 3'teki dükkan denemesine kadar
 bekleyebilir.
