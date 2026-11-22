@@ -15,6 +15,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 
 KOK = Path(__file__).resolve().parent
@@ -316,6 +317,55 @@ class QrTestleri(unittest.TestCase):
         self.assertIn(self.METIN, html)
         self.assertIn("td.s", html)
 
+
+
+class YerelBudamaTestleri(unittest.TestCase):
+    """D3: basılmış ve sunucudan silinmiş, 30 günden eski kayıtlar budanır."""
+
+    SIMDI = datetime(2026, 11, 22, 12, 0, 0)
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def _kayit(self, harf, **alanlar):
+        is_id = harf * 32
+        klasor = self.yerel.dosyalar / is_id
+        klasor.mkdir(parents=True)
+        dosya = klasor / "odev.pdf"
+        dosya.write_bytes(PDF)
+        self.assertTrue(self.yerel.ekle(is_kaydi(is_id, "odev.pdf"), dosya))
+        self.yerel.guncelle(is_id, **alanlar)
+        return is_id
+
+    def test_eski_basilmis_kayitlar_budanir(self):
+        once = lambda gun: (self.SIMDI - timedelta(days=gun)).isoformat(
+            timespec="seconds")
+        a = self._kayit("a", durum="basildi", sunucudan_silindi=True,
+                        eklendi=once(40))
+        b = self._kayit("b", durum="basildi", sunucudan_silindi=True,
+                        eklendi=once(10))
+        c = self._kayit("c", durum="bekliyor", eklendi=once(40))
+        d = self._kayit("d", durum="basildi", sunucudan_silindi=False,
+                        eklendi=once(40))
+        e = self._kayit("e", durum="basildi", sunucudan_silindi=True,
+                        eklendi="bozuk")
+        f = self._kayit("f", durum="silindi", sunucudan_silindi=True,
+                        eklendi=once(40))
+
+        self.assertEqual(self.yerel.eskileri_buda(simdi=self.SIMDI), 2)
+
+        yeniden = yerel_kayit.YerelKayit(self.kok)
+        for is_id in (a, f):
+            self.assertFalse(yeniden.var_mi(is_id))
+            self.assertFalse((self.yerel.dosyalar / is_id).exists())
+        for is_id in (b, c, d, e):
+            self.assertTrue(yeniden.var_mi(is_id), is_id[0])
+        self.assertEqual(self.yerel.eskileri_buda(simdi=self.SIMDI), 0)
 
 
 class SilinenlerTestleri(unittest.TestCase):

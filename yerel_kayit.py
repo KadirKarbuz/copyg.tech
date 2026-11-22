@@ -23,6 +23,8 @@ from pathlib import Path
 VERI_KLASORU = "program_verisi"
 # Tablodan silinen basılmamış site işlerinin dosyaları bu kadar gün saklanır
 SILINENLER_GUN = 7
+# Basılmış işlerin yerel kaydı bu kadar gün tutulur (D3).
+BUDAMA_GUN = 30
 
 
 def veri_klasoru(taban=None):
@@ -145,6 +147,34 @@ class YerelKayit:
             for is_id, kayit in self.isler.items():
                 if kayit.get("durum") != "bekliyor":
                     shutil.rmtree(self.dosyalar / is_id, ignore_errors=True)
+
+    def eskileri_buda(self, gun=BUDAMA_GUN, simdi=None):
+        """Basılmış (ya da silinenlere taşınmış) ve sunucudan silinmiş,
+        `gun`den eski kayıtları siler; sayısını döndürür.
+
+        `gelen_isler.json` böylece sonsuza dek büyümez. Baskı geçmişi
+        `baski_kayitlari.log` dosyasında kalır. Tarihi okunamayan kayıt
+        silinmez (tahmin edilmez).
+        """
+        sinir = (simdi or datetime.now()) - timedelta(days=gun)
+        with self.kilit:
+            silinecek = []
+            for is_id, kayit in self.isler.items():
+                if (kayit.get("durum") not in ("basildi", "silindi")
+                        or not kayit.get("sunucudan_silindi")):
+                    continue
+                try:
+                    eklendi = datetime.fromisoformat(str(kayit.get("eklendi")))
+                except ValueError:
+                    continue
+                if eklendi < sinir:
+                    silinecek.append(is_id)
+            for is_id in silinecek:
+                del self.isler[is_id]
+                shutil.rmtree(self.dosyalar / is_id, ignore_errors=True)
+            if silinecek:
+                self._yaz()
+        return len(silinecek)
 
     def silinenlere_tasi(self, is_id, simdi=None):
         """Basılmamış site işini tablodan kaldırırken dosyasını saklar.

@@ -939,6 +939,7 @@ class Uygulama:
         """Program kapalıyken indirilmiş, henüz basılmamış işleri tabloya koyar."""
         self.yerel.basilan_dosyalari_temizle()
         try:
+            self.yerel.eskileri_buda()
             self.yerel.silinenleri_temizle()
         except OSError:
             pass  # temizlik yapılamadı diye açılış durmaz
