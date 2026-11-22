@@ -1088,6 +1088,27 @@ def baski_ozeti(satirlar):
     return ozet
 
 
+def secili_toplam(satirlar):
+    """Kasaya gidecek toplam: dosya, yüz, yaprak ve fiyat.
+
+    Sayılmamış (sayfa None), HATA, desteklenmiyor ve basılamaz
+    satırlar katılmaz. Fiyat kuruşa yuvarlanır.
+    """
+    toplam = {"dosya": 0, "yuz": 0, "yaprak": 0}
+    fiyat = Decimal("0")
+    for s in satirlar:
+        notu = s.get("not") or ""
+        if (s.get("sayfa") is None or notu.startswith("HATA")
+                or notu == "desteklenmiyor" or s.get("basilamaz")):
+            continue
+        toplam["dosya"] += 1
+        toplam["yuz"] += s.get("yuz") or 0
+        toplam["yaprak"] += s.get("yaprak") or 0
+        fiyat += Decimal(str(s.get("fiyat") or 0))
+    toplam["fiyat"] = kurus_yuvarla(fiyat)
+    return toplam
+
+
 # ---------------------------------------------------------------------------
 # ÇIKTI: EKRAN TABLOSU + CSV
 # ---------------------------------------------------------------------------

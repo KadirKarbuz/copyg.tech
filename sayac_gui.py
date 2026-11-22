@@ -437,6 +437,10 @@ class Uygulama:
         ttk.Label(alt, textvariable=self.baski_ozeti_degiskeni,
                   foreground="#333").pack(anchor="w")
 
+        # Kasiyer için seçili işlerin toplamı (kasaya giden tutar)
+        self.secili_degiskeni = tk.StringVar(value="Seçili: —")
+        ttk.Label(alt, textvariable=self.secili_degiskeni).pack(anchor="w")
+
         self.uyari_degiskeni = tk.StringVar(value="")
         ttk.Label(alt, textvariable=self.uyari_degiskeni,
                   foreground="#b00").pack(anchor="w")
@@ -1295,6 +1299,18 @@ class Uygulama:
             self.baski_degiskeni.set(secili[0]["baski"])
             self.renk_degiskeni.set(secili[0].get("renk_modu") or "Otomatik")
             self.kagit_degiskeni.set(secili[0].get("kagit") or "Otomatik")
+        self._secili_toplami_guncelle()
+
+    def _secili_toplami_guncelle(self):
+        """Alt şeritteki "Seçili" satırı: seçili işlerin kasaya gidecek toplamı."""
+        secili = self._secili_satirlar()
+        if not secili:
+            self.secili_degiskeni.set("Seçili: —")
+            return
+        t = sayac.secili_toplam(secili)
+        self.secili_degiskeni.set(
+            f"Seçili: {t['dosya']} dosya — {t['yuz']} yüz, "
+            f"{t['yaprak']} yaprak — {sayac.para(t['fiyat'])} TL")
 
     def ayar_uygula(self):
         """Kopya ve baskı türünü seçili tüm dosyalara uygular."""
@@ -1352,6 +1368,7 @@ class Uygulama:
             self.toplam_degiskeni.set("Toplam: —")
             self.baski_ozeti_degiskeni.set("")
             self.uyari_degiskeni.set("")
+            self._secili_toplami_guncelle()
             return
 
         sayilan = [s for s in self.satirlar
@@ -1365,6 +1382,8 @@ class Uygulama:
                    if s.get("uyari") or s.get("renk_uyarisi")]
 
         ozet = sayac.baski_ozeti(self.satirlar)
+        # Basılamaz satırlar da toplama girmez (Baskı özeti gibi).
+        fiyat = sayac.secili_toplam(self.satirlar)["fiyat"]
         self.toplam_degiskeni.set(
             f"Dosya: {len(self.satirlar)}   |   "
             f"Sayfa: {ozet['sayfa']} "
@@ -1373,7 +1392,7 @@ class Uygulama:
             f"(SB {ozet['siyah_yuz']}, renkli {ozet['renkli_yuz']})   |   "
             f"Yaprak: {ozet['yaprak']}   |   "
             f"A4 iş: {ozet['a4']}, A3 iş: {ozet['a3']}   |   "
-            f"Fiyat: {sayac.para(sum(s['fiyat'] for s in sayilan))} TL")
+            f"Fiyat: {sayac.para(fiyat)} TL")
 
         # Kasiyer özeti: A4/A3 × SB/renkli × tek/çift yüz ayrı ayrı
         gruplar = sayac.baski_satirlari(self.satirlar, self.fiyatlar)
@@ -1401,6 +1420,7 @@ class Uygulama:
                             f"uyarı var (tabloda sarı, ayrıntı 'Not')")
         self.uyari_degiskeni.set(
             "UYARI: " + " — ".join(uyarilar) if uyarilar else "")
+        self._secili_toplami_guncelle()
 
     def _fiyatlari_oku(self):
         """fiyatlar.json'ı okur; sorunları `self.fiyat_uyarilari`'nda toplar.

@@ -547,6 +547,46 @@ class KucukRenkKuraliTestleri(unittest.TestCase):
         self.assertTrue(any(beklenen) and not all(beklenen))
 
 
+class SeciliToplamTestleri(unittest.TestCase):
+    """D2: kasaya gidecek seçili işlerin toplamı."""
+
+    def _iki_satir(self):
+        a = satir_olustur(sayfa=10)                          # 10 yüz, 50 TL
+        b = satir_olustur(sayfa=4, baski="Çift Yüz", kopya=2)  # 8 yüz, 4 yaprak
+        for s in (a, b):
+            sayac.hesapla(s, FIYATLAR)
+        return a, b
+
+    def test_iki_normal_satir(self):
+        a, b = self._iki_satir()
+        toplam = sayac.secili_toplam([a, b])
+        self.assertEqual(toplam, {
+            "dosya": 2, "yuz": 18, "yaprak": 14, "fiyat": 80.0})
+        self.assertEqual(a["fiyat"] + b["fiyat"], 80.0)
+
+    def test_katilmayan_satirlar(self):
+        a, b = self._iki_satir()
+        disarida = [
+            dict(b, basilamaz="Word çevirici yok"),
+            dict(b, **{"not": "HATA: bozuk"}),
+            dict(b, **{"not": "desteklenmiyor"}),
+            dict(b, sayfa=None),
+        ]
+        for satir in disarida:
+            with self.subTest(satir=satir.get("not") or satir.get("basilamaz")
+                              or "sayılıyor"):
+                self.assertEqual(sayac.secili_toplam([a, satir]), {
+                    "dosya": 1, "yuz": 10, "yaprak": 10, "fiyat": 50.0})
+
+    def test_bos_liste(self):
+        self.assertEqual(sayac.secili_toplam([]), {
+            "dosya": 0, "yuz": 0, "yaprak": 0, "fiyat": 0.0})
+
+    def test_kurusa_yuvarlanir(self):
+        a, b = self._iki_satir()
+        a["fiyat"], b["fiyat"] = 0.1, 0.2
+        self.assertEqual(sayac.secili_toplam([a, b])["fiyat"], 0.3)
+
 class BaskiSatirlariTestleri(unittest.TestCase):
     """Kasiyer özeti: seçenek seçenek yüz/yaprak sayısı."""
 
