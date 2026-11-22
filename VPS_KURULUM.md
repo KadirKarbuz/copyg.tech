@@ -451,3 +451,10 @@ gibi müşteri dosyası içerebilirler; iş bitince silinmeli.
   program girişi/çıkışı + cihaz başına anahtar, Programı indir sayfası
   eklendi; pdf.js 6.5.438 yerleştirildi. 102 test geçti. Sürüm 4 yayına
   alındı (Caddy → 8766); denetimler geçti, geri dönülmedi.
+- 2026-11-22 22:47 UTC — VPS'teki Claude — `gorevler/VPS.md` kartları
+  (V6, V1, V2, V3, V5, V4) yapıldı; ayrıntı `gorevler/RAPOR_VPS.md`.
+  Eski anahtar ve varsayılan dükkân kapandı, deneme dükkânları (id 2, 3) ve
+  işleri silindi (önce yedek `/var/backups/copyg/*-V1-once-*`). `/root`
+  altındaki veri içeren 3 eski yedek ve sürüm 3 müşteri verisi silindi.
+  Gece yedeği: `copyg-yedek.timer` 01:30 UTC, 7 gün. 2 GB `/swapfile`,
+  swappiness 10. Traefik konteyneri `restart=no`. Yeniden başlatma yapılmadı.
