@@ -1311,6 +1311,12 @@ class SiteTestleri(DukkanTemeli):
                 kullanilan |= set(re.findall(r'\bt\("(\w+)"[,)]', icerik))
         self.assertEqual(kullanilan - anahtarlar["tr"], set())
 
+    def test_panelde_a3_carpani(self):
+        """D7: panel fiyat tablosu A3 çarpanını da gösterir."""
+        panel = (SITE / "panel.js").read_text(encoding="utf-8")
+        self.assertIn('t("f_a3")', panel)
+        self.assertIn("a3_carpani", panel)
+
     def test_eski_yukleme_yolu_kapanir(self):
         """D1: varsayılan dükkân kapalıyken kodsuz /api/yukle de kapalı."""
         self.depo.ayarlar["ana_sayfa_varsayilan_dukkan"] = False

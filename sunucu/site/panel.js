@@ -63,6 +63,8 @@
     if (d.fiyatlar) {
       FIYAT_ALANLARI.forEach((a) => govde.appendChild(el("tr", {}, el("td", { text: t("f_" + a) }), el("td", { text: para(d.fiyatlar[a]) }))));
       govde.appendChild(el("tr", {}, el("td", { text: t("f_tamami") }), el("td", { text: t(d.fiyatlar.dosya_tamami_renkli ? "evet" : "hayir") })));
+      const carpan = d.fiyatlar.a3_carpani === undefined ? 2 : d.fiyatlar.a3_carpani;
+      govde.appendChild(el("tr", {}, el("td", { text: t("f_a3") }), el("td", { text: "× " + Number(carpan).toLocaleString(ORTAK.dil()) })));
     }
     $("#fiyat-zamani").textContent = d.fiyat_zamani ? t("son_guncelleme", { z: d.fiyat_zamani.replace("T", " ") }) : "";
 
