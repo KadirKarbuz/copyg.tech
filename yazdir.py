@@ -325,16 +325,20 @@ def _office_ile_pdf(ofis_yolu, hedef):
 
 def _libreoffice_ile_pdf(ofis_yolu, hedef, soffice_yolu):
     gecici = Path(tempfile.mkdtemp(prefix="sayac_cevir_"))
-    sonuc = subprocess.run(
-        [soffice_yolu, "--headless", "--convert-to", "pdf",
-         "--outdir", str(gecici), str(ofis_yolu)],
-        capture_output=True, timeout=300,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    cikan = gecici / (ofis_yolu.stem + ".pdf")
-    if sonuc.returncode != 0 or not cikan.exists():
-        raise YazdirmaHatasi("LibreOffice dosyayı PDF'e çeviremedi.")
-    shutil.move(str(cikan), str(hedef))
-    return hedef
+    try:
+        sonuc = subprocess.run(
+            [soffice_yolu, "--headless", "--convert-to", "pdf",
+             "--outdir", str(gecici), str(ofis_yolu)],
+            capture_output=True, timeout=300,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        cikan = gecici / (ofis_yolu.stem + ".pdf")
+        if sonuc.returncode != 0 or not cikan.exists():
+            raise YazdirmaHatasi("LibreOffice dosyayı PDF'e çeviremedi.")
+        shutil.move(str(cikan), str(hedef))
+        return hedef
+    finally:
+        # Geçici çıktı klasörü her durumda silinir (zamanla birikmesin).
+        shutil.rmtree(gecici, ignore_errors=True)
 
 
 def ofisi_pdfe_cevir(ofis_yolu, hedef, soffice_yolu=None):

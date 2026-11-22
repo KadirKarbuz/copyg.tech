@@ -520,6 +520,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **D5: LibreOffice geçici klasörü silinir.** `yazdir._libreoffice_ile_pdf` `sayac_cevir_*` klasörünü başarıda da hatada da siler. Testler: `test_yazdir.CevirmeTestleri` (+2).
 - 2026-11-22 — Claude — **D4: site fiyatı notu HATA/TAHMİNİ notunu silmez.** `ayar_yonetimi.site_fiyati_notu` temel notu her çağrıda güncel nottan çıkarır, yalnız kendi eklediği metni (`site_notu_eki`) keser; `not_temel` kalktı. Testler: `test_ayarlar.SiteFiyatiTestleri` (+3).
 - 2026-11-22 — Claude — **D3: eski yerel iş kayıtları budanır.** `YerelKayit.eskileri_buda` basılmış (ya da silinenlere taşınmış) ve sunucudan silinmiş, 30 günden eski kayıtları ve klasörlerini siler; program açılışında çalışır (`yerel_kayit.py`, `sayac_gui.py`). Test: `test_baglanti.YerelBudamaTestleri`.
 - 2026-11-22 — Claude — **D2: seçili işlerin toplamı.** `sayac.secili_toplam` (sayılmamış, HATA, desteklenmiyor ve basılamaz satırlar katılmaz; kuruşa yuvarlanır); programın alt şeridinde "Seçili: N dosya — yüz, yaprak — TL" satırı; genel Fiyat toplamına basılamaz satırlar girmez (`sayac.py`, `sayac_gui.py`). Testler: `test_hesap.SeciliToplamTestleri` (4).

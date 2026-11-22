@@ -9,10 +9,12 @@ PDF'e çevirme gibi test edilebilir parçaları dener.
 """
 
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import yazdir
@@ -103,6 +105,42 @@ class CevirmeTestleri(unittest.TestCase):
     def setUp(self):
         self.gecici = tempfile.TemporaryDirectory()
         self.klasor = Path(self.gecici.name)
+
+    # D5: LibreOffice'in geçici çıktı klasörü her durumda silinir.
+    def _libreoffice_dene(self, basarili):
+        gecici = self.klasor / "sayac_cevir_deneme"
+        gecici.mkdir()
+        docx = self.klasor / "odev.docx"
+        docx.write_bytes(b"PK\x03\x04")
+        hedef = self.klasor / "odev.pdf"
+
+        def sahte_run(komut, **_):
+            if basarili:
+                cikis = Path(komut[komut.index("--outdir") + 1])
+                (cikis / (Path(komut[-1]).stem + ".pdf")).write_bytes(
+                    b"%PDF-1.4\n")
+            return subprocess.CompletedProcess(komut, 0 if basarili else 1,
+                                               b"", b"")
+
+        with mock.patch.object(yazdir.tempfile, "mkdtemp",
+                               return_value=str(gecici)), \
+                mock.patch.object(yazdir.subprocess, "run", sahte_run):
+            if basarili:
+                yazdir._libreoffice_ile_pdf(docx, hedef, "soffice")
+            else:
+                with self.assertRaises(yazdir.YazdirmaHatasi):
+                    yazdir._libreoffice_ile_pdf(docx, hedef, "soffice")
+        return gecici, hedef
+
+    def test_libreoffice_gecici_klasor_silinir(self):
+        gecici, hedef = self._libreoffice_dene(True)
+        self.assertTrue(hedef.is_file())
+        self.assertFalse(gecici.exists())
+
+    def test_libreoffice_basarisizsa_da_gecici_klasor_silinir(self):
+        gecici, hedef = self._libreoffice_dene(False)
+        self.assertFalse(hedef.exists())
+        self.assertFalse(gecici.exists())
 
     def tearDown(self):
         self.gecici.cleanup()
