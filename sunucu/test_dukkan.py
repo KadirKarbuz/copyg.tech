@@ -1324,6 +1324,18 @@ class SiteTestleri(DukkanTemeli):
         self.assertIn("GORUNEN_HIZMETLER.forEach", panel)
         self.assertNotIn("    HIZMETLER.forEach", panel)
 
+    def test_musteri_sayfasinda_resimli_adimlar(self):
+        """D9: adımlar numara yerine küçük çizimlerle gösterilir."""
+        sayfa = (SITE / "index.html").read_text(encoding="utf-8")
+        bas = sayfa.index('class="adimlar"')
+        blok = sayfa[bas:sayfa.index("</ol>", bas)]
+        self.assertEqual(blok.count("<svg"), 3)
+        for n in (1, 2, 3):
+            self.assertRegex(blok, rf'<li id="adim-{n}"[^>]*>')
+            self.assertIn(f'<span data-i18n="adim{n}"></span>', blok)
+        # ortak.js data-i18n öğesinin içini siler: <li>'de olursa çizim gider.
+        self.assertNotRegex(blok, r"<li[^>]*data-i18n")
+
     def test_eski_yukleme_yolu_kapanir(self):
         """D1: varsayılan dükkân kapalıyken kodsuz /api/yukle de kapalı."""
         self.depo.ayarlar["ana_sayfa_varsayilan_dukkan"] = False
