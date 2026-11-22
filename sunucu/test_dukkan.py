@@ -1311,6 +1311,13 @@ class SiteTestleri(DukkanTemeli):
                 kullanilan |= set(re.findall(r'\bt\("(\w+)"[,)]', icerik))
         self.assertEqual(kullanilan - anahtarlar["tr"], set())
 
+    def test_eski_yukleme_yolu_kapanir(self):
+        """D1: varsayılan dükkân kapalıyken kodsuz /api/yukle de kapalı."""
+        self.depo.ayarlar["ana_sayfa_varsayilan_dukkan"] = False
+        govde, tur = govde_olustur([("a.pdf", PDF)], [{}])
+        kod, _ = self.istek("/api/yukle", govde, tur)
+        self.assertEqual(kod, 404)
+
     def test_pdf_belgesi_pdfjs_6_ile_kapatilir(self):
         """pdf.js 6'da belgenin destroy() yöntemi yok; loadingTask.destroy().
 

@@ -1342,6 +1342,13 @@ def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor,
         """i. dosyanın ayarı; ZIP içindekiler ZIP'in ayarını alır."""
         return ayar_dogrula(ham_indeks(i))
 
+    # Yüklenen parça sayısı (ZIP dosyasının kendisi bir parça).
+    if len(dosyalar) > ayarlar["istek_basina_dosya_limiti"]:
+        raise IstekHatasi(
+            f"Bir gönderimde en çok "
+            f"{ayarlar['istek_basina_dosya_limiti']} dosya olabilir; "
+            f"{len(dosyalar)} dosya geldi.", 413)
+
     limit_bayt = ayarlar["dosya_limiti_mb"] * 1024 * 1024
     hazir = []       # (görünen ad, geçici yol, boyut, kaynak, ayar, ham)
     hatalar = []
@@ -1390,11 +1397,12 @@ def yuklemeyi_isle(depo, alanlar, dosyalar, ayarlar, gecici_klasor,
     if hatalar:
         raise IstekHatasi("Gönderilemeyen dosya var: " + " | ".join(hatalar))
 
-    if len(hazir) > ayarlar["istek_basina_dosya_limiti"]:
+    # Yazdırılabilir dosya sayısı (ZIP içindekiler dahil).
+    if len(hazir) > ayarlar["zip_icerik_limiti"]:
         raise IstekHatasi(
-            f"Bir gönderimde en çok "
-            f"{ayarlar['istek_basina_dosya_limiti']} dosya olabilir; "
-            f"{len(hazir)} dosya geldi.", 413)
+            f"Bir gönderimde en çok {ayarlar['zip_icerik_limiti']} "
+            f"yazdırılabilir dosya olabilir (ZIP içindekiler dahil); "
+            f"{len(hazir)} dosya çıktı. ZIP'i bölüp gönderin.", 413)
     if not hazir:
         raise IstekHatasi("Gönderilecek yazdırılabilir dosya bulunamadı.")
 
@@ -2103,6 +2111,12 @@ class IstekIsleyici(BaseHTTPRequestHandler):
         self._hata("Bulunamadı.", 404)
 
     def _yukle(self, yol):
+        if yol == "/api/yukle" and not self.server.ayarlar.get(
+                "ana_sayfa_varsayilan_dukkan"):
+            # Eski kodsuz yol yalnız varsayılan dükkân açıkken çalışır.
+            self.close_connection = True
+            self._hata("Bulunamadı.", 404)
+            return
         dukkan = self._musteri_dukkani(yol, "/yukle") if yol != "/api/yukle" \
             else self.server.depo.varsayilan_dukkan()
         if not dukkan:
