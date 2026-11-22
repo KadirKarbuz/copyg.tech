@@ -17,6 +17,7 @@ import json
 import shutil
 import sys
 import threading
+import traceback
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -200,6 +201,34 @@ class YerelKayit:
                               encoding="utf-8")
             gecici.replace(yol)
         return f"E-{son}"
+
+    def hata_kaydet(self, yer, hata, en_cok_bayt=1_000_000):
+        """Beklenmeyen bir hatayı `hata.log` dosyasına bir JSON satırı olarak
+        yazar (uzaktan destek için). Dosya `en_cok_bayt`ı geçince
+        `hata.log.1` olur. Yalnız verilen hata yazılır (ayar, anahtar, şifre
+        asla). Bu yöntem hiçbir zaman hata fırlatmaz.
+        """
+        try:
+            iz = "".join(traceback.format_exception(
+                type(hata), hata, hata.__traceback__))
+            satir = json.dumps({
+                "tarih": datetime.now().isoformat(timespec="seconds"),
+                "yer": str(yer),
+                "tur": type(hata).__name__,
+                "mesaj": str(hata)[:500],
+                "iz": iz[-4000:],
+            }, ensure_ascii=False)
+            yol = self.klasor / "hata.log"
+            with self.kilit:
+                try:
+                    if yol.stat().st_size > en_cok_bayt:
+                        yol.replace(yol.with_name("hata.log.1"))
+                except FileNotFoundError:
+                    pass
+                with open(yol, "a", encoding="utf-8") as dosya:
+                    dosya.write(satir + "\n")
+        except Exception:
+            pass  # günlük yazılamadı diye program durmaz
 
     def silinenlere_tasi(self, is_id, simdi=None):
         """Basılmamış site işini tablodan kaldırırken dosyasını saklar.

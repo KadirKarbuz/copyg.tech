@@ -301,6 +301,8 @@ class Uygulama:
         self.kok.after(100, self._kuyruk_isle)
         # Pencere kapanırken arka plandaki sayıcıya da dur denir
         self.kok.protocol("WM_DELETE_WINDOW", self.pencereyi_kapat)
+        # Tk geri çağırma hataları da hata.log'a (yoksa sessizce kaybolur)
+        self.kok.report_callback_exception = self._tk_hatasi
 
         # Yerelde bekleyen işleri (program kapalıyken indirilmiş) tabloya koy
         self._bekleyen_yerel_isleri_yukle()
@@ -914,6 +916,7 @@ class Uygulama:
                 dur.wait(saniye)
                 continue
             except Exception as e:  # beklenmedik hata programı çökertmesin
+                self.yerel.hata_kaydet("yoklama", e)
                 if self._sunucu_durumu != "hata":
                     self._sunucu_durumu = "hata"
                     self.sonuc_kuyrugu.put(
@@ -1118,6 +1121,7 @@ class Uygulama:
                     satir["not"] = f"HATA: {e}"
                 except Exception as e:
                     # Hiçbir beklenmedik sorun programı çökertmesin
+                    self.yerel.hata_kaydet("sayim", e)
                     satir["yontem"] = "-"
                     satir["not"] = f"HATA: beklenmeyen sorun ({type(e).__name__}: {e})"
                 self.sonuc_kuyrugu.put(("satir", satir))
@@ -1182,8 +1186,20 @@ class Uygulama:
                 self.sunucu_durum_degiskeni.set(
                     self._sunucu_durum_metni())
 
+    def _tk_hatasi(self, tur, deger, iz):
+        """Düğme/olay işlerken çıkan beklenmeyen hata: kaydet ve söyle."""
+        self.yerel.hata_kaydet("tk", deger)
+        try:
+            self.durum_degiskeni.set(
+                "Beklenmeyen sorun kaydedildi (hata.log).")
+        except tk.TclError:
+            pass
+
     def _kuyruk_hatasi(self, tur, hata):
         """İşlenemeyen mesajı durum satırında söyler (sessiz kalmaz)."""
+        yerel = getattr(self, "yerel", None)  # pencere tam kurulmadan da çalışır
+        if yerel is not None:
+            yerel.hata_kaydet("pencere", hata)
         self.durum_degiskeni.set(
             f"Beklenmeyen sorun ({tur}): {type(hata).__name__}: {hata}")
 
@@ -1668,6 +1684,7 @@ class Uygulama:
                 except yazdir.YazdirmaHatasi as e:
                     basarili_mi, mesaj, zorlandi = False, str(e), True
                 except Exception as e:
+                    self.yerel.hata_kaydet("yazdirma", e)
                     basarili_mi = False
                     zorlandi = True
                     mesaj = f"beklenmeyen sorun ({type(e).__name__}: {e})"

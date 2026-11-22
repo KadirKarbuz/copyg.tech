@@ -400,6 +400,52 @@ class ElleSiraTestleri(unittest.TestCase):
         self.assertEqual(self.yerel.elle_sira_al(date(2026, 11, 22)), "E-1")
 
 
+class HataGunluguTestleri(unittest.TestCase):
+    """D11: beklenmeyen hatalar program_verisi/hata.log dosyasına yazılır."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+        self.log = self.kok / "hata.log"
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    @staticmethod
+    def _hata(mesaj="deneme"):
+        try:
+            raise ValueError(mesaj)
+        except ValueError as e:
+            return e
+
+    def test_hata_satiri_yazilir(self):
+        self.yerel.hata_kaydet("sayim", self._hata())
+        satir = json.loads(self.log.read_text(encoding="utf-8")
+                           .strip().splitlines()[-1])
+        self.assertEqual(satir["tur"], "ValueError")
+        self.assertEqual(satir["mesaj"], "deneme")
+        self.assertEqual(satir["yer"], "sayim")
+        self.assertIn("ValueError", satir["iz"])
+        self.assertIn("tarih", satir)
+
+    def test_buyuyunce_dondurulur(self):
+        for i in range(10):
+            self.yerel.hata_kaydet("sayim", self._hata(f"deneme {i}"),
+                                   en_cok_bayt=200)
+        eski = self.kok / "hata.log.1"
+        self.assertTrue(eski.is_file())
+        satirlar = self.log.read_text(encoding="utf-8").strip().splitlines()
+        self.assertLess(len(satirlar), 10)
+        for satir in satirlar + eski.read_text(
+                encoding="utf-8").strip().splitlines():
+            json.loads(satir)
+
+    def test_yazilamazsa_hata_firlatmaz(self):
+        self.yerel.klasor = Path(self.gecici.name) / "yok" / "yok"
+        self.yerel.hata_kaydet("sayim", self._hata())   # istisna yok
+
+
 class SilinenlerTestleri(unittest.TestCase):
     """C5: basılmamış site işi silinince dosya 7 gün 'silinenler'de durur."""
 
