@@ -151,6 +151,14 @@ def satir_etiketleri(satir):
     return etiketler
 
 
+def kapanis_uyarisi(yazdirma_suruyor):
+    """Pencere kapanırken sorulacak soru; gerek yoksa boş metin."""
+    if not yazdirma_suruyor:
+        return ""
+    return ("Yazdırma henüz bitmedi. Şimdi kapatırsanız gönderilmemiş "
+            "dosyalar basılmaz.\n\nYine de kapatılsın mı?")
+
+
 def satir_degerleri(satir):
     """Satırı tabloda/CSV'de gösterilecek metinlere çevirir (durumuna göre).
 
@@ -1765,6 +1773,9 @@ class Uygulama:
 
     def pencereyi_kapat(self):
         """Pencere kapanırken arka plan sayıcısına dur sinyali yollar."""
+        soru = kapanis_uyarisi(self._yazdirma_suruyor)
+        if soru and not messagebox.askyesno("Yazdırma sürüyor", soru):
+            return
         self.is_kuyrugu.put(None)
         self._senkron_dur.set()  # sunucu yoklaması dursun
         self.yerel.basilan_dosyalari_temizle()  # basılan yerel kopyalar silinsin

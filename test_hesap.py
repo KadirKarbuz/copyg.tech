@@ -587,6 +587,17 @@ class SeciliToplamTestleri(unittest.TestCase):
         a["fiyat"], b["fiyat"] = 0.1, 0.2
         self.assertEqual(sayac.secili_toplam([a, b])["fiyat"], 0.3)
 
+class KapanisTestleri(unittest.TestCase):
+    """D6: yazdırma sürerken pencere kapatılırsa sorulur."""
+
+    def test_yazdirma_surerken_sorulur(self):
+        soru = sg.kapanis_uyarisi(True)
+        self.assertTrue(soru)
+        self.assertIn("yazdırma", soru.lower())
+
+    def test_yazdirma_yokken_sorulmaz(self):
+        self.assertEqual(sg.kapanis_uyarisi(False), "")
+
 class BaskiSatirlariTestleri(unittest.TestCase):
     """Kasiyer özeti: seçenek seçenek yüz/yaprak sayısı."""
 
