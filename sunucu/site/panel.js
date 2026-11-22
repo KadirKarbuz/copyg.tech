@@ -4,6 +4,8 @@
   const { t, api, para, el } = ORTAK;
   const $ = (s) => document.querySelector(s);
   const HIZMETLER = ["sb", "renkli", "tek", "cift", "A4", "A3", "foto"];
+  // "foto" sözleşmede kalır, hiçbir akış kullanmadığı için panelde gösterilmez.
+  const GORUNEN_HIZMETLER = HIZMETLER.filter((h) => h !== "foto");
   const FIYAT_ALANLARI = ["tek_yuz", "tek_yuz_renkli", "cift_yuz", "cift_yuz_renkli"];
   let bilgi = null;
 
@@ -43,7 +45,7 @@
 
     const kutu = $("#hizmetler");
     kutu.textContent = "";
-    HIZMETLER.forEach((h) => {
+    GORUNEN_HIZMETLER.forEach((h) => {
       const girdi = el("input", { type: "checkbox", role: "switch" });
       girdi.checked = d.hizmetler[h] !== false;
       girdi.addEventListener("change", () => kaydet({ hizmetler: { [h]: girdi.checked } }));

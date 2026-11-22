@@ -308,6 +308,23 @@ def site_fiyati_notu(satir):
     satir["site_notu_eki"] = ek
     return satir["not"]
 
+def hizmetleri_birlestir(mevcut, secilen):
+    """Arayüzde görünmeyen hizmetleri (ör. foto) koruyarak birleştirir.
+
+    Dönüş yalnız sayac.HIZMET_ANAHTARLARI'nı içerir; hiçbir yerde
+    değeri olmayan anahtar True kabul edilir.
+    """
+    mevcut = mevcut if isinstance(mevcut, dict) else {}
+    secilen = secilen if isinstance(secilen, dict) else {}
+    sonuc = {}
+    for anahtar in sayac.HIZMET_ANAHTARLARI:
+        if anahtar in secilen:
+            sonuc[anahtar] = bool(secilen[anahtar])
+        else:
+            sonuc[anahtar] = bool(mevcut.get(anahtar, True))
+    return sonuc
+
+
 def hizmet_gonderisi(ayarlar):
     """Siteye gönderilecek hizmet bilgisini üretir (gizli anahtar YOK).
 

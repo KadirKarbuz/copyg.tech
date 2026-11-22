@@ -510,8 +510,9 @@ class AyarlarPenceresi(tk.Toplevel):
                 ("tek", "Tek yüz"),
                 ("cift", "Çift yüz (duplex)"),
                 ("A4", "A4 kâğıt"),
-                ("A3", "A3 kâğıt"),
-                ("foto", "Fotoğraf baskısı")):
+                ("A3", "A3 kâğıt")):
+            # "foto" sözleşmede kalır ama hiçbir akış kullanmıyor: gösterilmez
+            # (kaydederken mevcut değeri korunur).
             self._onay_kutusu(anahtar, metin)
 
         self.acik_degiskeni = tk.BooleanVar(
@@ -649,9 +650,10 @@ class AyarlarPenceresi(tk.Toplevel):
             "gorunen_sutunlar": [
                 ad for ad, degisken in self.sutun_degiskenleri.items()
                 if degisken.get()],
-            "hizmetler": {ad: bool(degisken.get())
-                          for ad, degisken in
-                          self.hizmet_degiskenleri.items()},
+            "hizmetler": ayar_yonetimi.hizmetleri_birlestir(
+                self.ayarlar.get("hizmetler"),
+                {ad: bool(degisken.get())
+                 for ad, degisken in self.hizmet_degiskenleri.items()}),
             "dukkan_acik": bool(self.acik_degiskeni.get()),
             "duyuru": self.duyuru_degiskeni.get().strip(),
             "sumatra_yolu": self.sumatra_degiskeni.get().strip(),

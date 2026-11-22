@@ -520,6 +520,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **D8: "Fotoğraf baskısı" arayüzden gizlendi.** Ayarlar → Hizmetler ve dükkân panelinde `foto` anahtarı görünmez; sözleşmede kalır, kaydederken `ayar_yonetimi.hizmetleri_birlestir` mevcut değeri korur (`ayar_yonetimi.py`, `ayarlar_penceresi.py`, `sunucu/site/panel.js`). Testler: `test_ayarlar.HizmetBirlestirmeTestleri` (3), `SiteTestleri.test_panelde_foto_anahtari_gizli`.
 - 2026-11-22 — Claude — **D7: panelde A3 çarpanı.** Dükkân panelinin fiyat tablosuna "A3 çarpanı (A4 tutarı ×)" satırı (`sunucu/site/panel.js`, `diller.js` `f_a3` × 5 dil). Test: `SiteTestleri.test_panelde_a3_carpani`.
 - 2026-11-22 — Claude — **D6: yazdırma sürerken kapatma sorusu.** `sayac_gui.kapanis_uyarisi`; `pencereyi_kapat` yazdırma sürüyorsa onay ister. Testler: `test_hesap.KapanisTestleri` (2).
 - 2026-11-22 — Claude — **D5: LibreOffice geçici klasörü silinir.** `yazdir._libreoffice_ile_pdf` `sayac_cevir_*` klasörünü başarıda da hatada da siler. Testler: `test_yazdir.CevirmeTestleri` (+2).

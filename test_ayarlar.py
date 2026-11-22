@@ -239,6 +239,30 @@ class SiteFiyatiTestleri(unittest.TestCase):
         self.assertIsNone(ayar_yonetimi.site_fiyati_coz("nan"))
 
 
+class HizmetBirlestirmeTestleri(unittest.TestCase):
+    """D8: arayüzde görünmeyen hizmet (foto) kaydederken kaybolmaz."""
+
+    def test_gorunmeyen_hizmet_korunur(self):
+        sonuc = ayar_yonetimi.hizmetleri_birlestir(
+            {"foto": True, "sb": True}, {"sb": False})
+        self.assertTrue(sonuc["foto"])
+        self.assertFalse(sonuc["sb"])
+        self.assertEqual(set(sonuc), set(sayac.HIZMET_ANAHTARLARI))
+        self.assertTrue(all(sonuc[a] for a in sonuc if a != "sb"))
+
+    def test_kapali_foto_kapali_kalir(self):
+        sonuc = ayar_yonetimi.hizmetleri_birlestir({"foto": False},
+                                                   {"sb": True})
+        self.assertFalse(sonuc["foto"])
+
+    def test_bilinmeyen_anahtar_ve_bos_mevcut(self):
+        sonuc = ayar_yonetimi.hizmetleri_birlestir(None, {"xyz": True,
+                                                          "A3": False})
+        self.assertNotIn("xyz", sonuc)
+        self.assertFalse(sonuc["A3"])
+        self.assertTrue(sonuc["foto"])
+
+
 class SiteFiyatlariTestleri(unittest.TestCase):
     """C3: iş almayan bilgisayar fiyatları iş alan bilgisayardan (site) alır."""
 

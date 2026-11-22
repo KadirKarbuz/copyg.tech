@@ -1317,6 +1317,13 @@ class SiteTestleri(DukkanTemeli):
         self.assertIn('t("f_a3")', panel)
         self.assertIn("a3_carpani", panel)
 
+    def test_panelde_foto_anahtari_gizli(self):
+        """D8: foto sözleşmede kalır ama panelde anahtarı çizilmez."""
+        panel = (SITE / "panel.js").read_text(encoding="utf-8")
+        self.assertIn('"foto"', panel)
+        self.assertIn("GORUNEN_HIZMETLER.forEach", panel)
+        self.assertNotIn("    HIZMETLER.forEach", panel)
+
     def test_eski_yukleme_yolu_kapanir(self):
         """D1: varsayılan dükkân kapalıyken kodsuz /api/yukle de kapalı."""
         self.depo.ayarlar["ana_sayfa_varsayilan_dukkan"] = False
