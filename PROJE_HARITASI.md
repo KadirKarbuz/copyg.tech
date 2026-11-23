@@ -512,6 +512,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **Windows'ta testler: açık veritabanı.** Windows'ta 133 sunucu testi geçici klasör silinirken "dosya kullanımda" (WinError 32) hatası veriyordu; testler veritabanını kapatmıyordu. `Depo.kapat()` eklendi; testler klasörü silmeden önce çağırır (`sunucu/sunucu.py`, `sunucu/test_sunucu.py`, `sunucu/test_dukkan.py`, `test_baglanti.py`). Linux'ta Windows kuralı (açık dosyalı klasör silinmez) taklit edilerek 343 testin geçtiği doğrulandı.
 - 2026-11-22 — Claude — **D-listesi kapandı: durum, test sayısı (343), plan işaretleri** (`PROJE_HARITASI.md`, `PLAN.md`).
 - 2026-11-22 — Claude — **D13: belge tutarlılığı.** `PROJE_HARITASI.md`: dosya tablosu (`VPS_PROMPT.txt` depoda yok, `gereksinimler-test.txt`, `belgeler/`), "Yükleme sunucusu nasıl çalışır" sürüm 4'e göre yeniden yazıldı, test komutu; `PLAN.md` açık soruların cevapları (1, 4, 5, 7); `VPS_KURULUM.md` "Durum" bugüne göre; yeni `belgeler/BENIOKU.md` (hangi PDF eski) ve `gereksinimler-test.txt`. Ayrıca 22 Kasım kararı: kod listesini (D1–D13) DeepSeek değil Claude yaptı (`gorevler/BENIOKU.md`, `gorevler/DEEPSEEK.md`).
 - 2026-11-22 — Claude — **D12: `KULLANIM.txt` ve `KURULUM_NOTU.txt` yeniden yazıldı.** Eski akış (anahtarı elle yazma, fiyatı Not Defteri ile değiştirme) ve kişisel masaüstü yolu kalktı; giriş, Ayarlar sekmeleri, iş alan bilgisayar, QR, E-sıra numarası, seçili toplam, renk kuralı (%0,5), kapatma sorusu, silinenler, `hata.log` anlatıldı (kodla karşılaştırıldı).

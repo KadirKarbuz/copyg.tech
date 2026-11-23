@@ -223,6 +223,7 @@ class UctanUcaTestleri(unittest.TestCase):
         self.sunucu._temizlik_dur = False
         self.sunucu.shutdown()
         self.sunucu.server_close()
+        self.depo.kapat()  # Windows açık veritabanı dosyasını silmez
         self.gecici.cleanup()
 
     def _yukle(self, ad, veri):
@@ -538,6 +539,7 @@ class IkiBilgisayarTestleri(unittest.TestCase):
         self.sunucu._temizlik_dur = False
         self.sunucu.shutdown()
         self.sunucu.server_close()
+        self.depo.kapat()  # Windows açık veritabanı dosyasını silmez
         self.gecici.cleanup()
 
     def _yukle(self, ad):

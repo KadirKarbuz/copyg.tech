@@ -889,7 +889,7 @@ class IsAlanBilgisayarTestleri(DukkanTemeli):
         sutunlar = {s["name"] for s in yeni._hepsi(
             "PRAGMA table_info(program_anahtar)")}
         self.assertIn("is_alir", sutunlar)
-        yeni.db.close()
+        yeni.kapat()
 
 
 class DukkanSifreTestleri(DukkanTemeli):
@@ -1165,7 +1165,7 @@ class YoneticiIkiAdimTestleri(DukkanTemeli):
             depo.yonetici_totp_ayarla("eski@ornek.com", RFC_GIZLI)
             self.assertEqual(depo.yonetici_giris_bilgisi(
                 "eski@ornek.com")["totp_gizli"], RFC_GIZLI)
-            depo.db.close()
+            depo.kapat()
 
     def test_giris_sayfasinda_kod_alani(self):
         sayfa = (SITE / "giris.html").read_text(encoding="utf-8")
@@ -1397,6 +1397,7 @@ class SiteTestleri(DukkanTemeli):
         self.assertTrue(depo.dosya_yolu("a" * 32).is_file())
         self.assertEqual(depo.yeni_sira(), 5)
         self.assertFalse((veri / "isler.json").exists())
+        depo.kapat()
 
 
 if __name__ == "__main__":
