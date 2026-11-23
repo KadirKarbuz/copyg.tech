@@ -58,10 +58,11 @@ Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
   kullanım notları (D12), belge tutarlılığı (D13); `main`'de (PR #4).
   **VPS listesi (V1–V6) bitti** (2026-11-22, `gorevler/RAPOR_VPS.md`): eski
   anahtar ve varsayılan dükkân kapandı, deneme hesapları ve eski müşteri
-  verisi silindi, gece yedeği (01:30 UTC, 7 gün), 2 GB takas. Bekleyen:
-  canlıya kurulum, kullanıcı işleri (yönetici girişi denemesi, Hostinger
-  yedeği, UptimeRobot, yeniden başlatma saati), paket ve dükkân denemesi
-  (P1–P5).
+  verisi silindi, gece yedeği (01:30 UTC, 7 gün), 2 GB takas. Canlıya
+  kurulum yapıldı (`00904c1`, `gorevler/RAPOR_KURULUM.md`). Hostinger yedeği
+  ve UptimeRobot izlemesi kullanıcı kararıyla şimdilik ertelendi. P1: sayım
+  evde; gerçek baskı dükkânda (kullanıcının bilgisayarında yazıcı yok).
+  Bekleyen: P1 baskı, P2–P5.
 - **Testler (2026-11-22): 343, hepsi geçiyor** (test_hesap 86, test_yazdir
   21, test_baglanti 27, test_ayarlar 34, test_dukkan 34, sunucu.test_sunucu
   53, sunucu.test_dukkan 88; JS testleri için `COPYG_NODE`). Program sanal
@@ -517,6 +518,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **Sanal yazıcı uyarısı ve yönetici girişi mesajı.** `yazdir.sanal_yazici_mi` (PDF/XPS/OneNote/Faks): program bunlara baskı göndermez, açık uyarı verir; `yazdir.sumatra_hata_metni` SumatraPDF'in iç `ParseFlags` satırlarını hata metninden atar. Program girişinde yönetici e-postası + doğru şifre: sunucu 401 + `durum: yonetici` döner, program "dükkân hesabıyla girilir" der (`yazdir.py`, `sayac_gui.py`, `ayarlar_penceresi.giris_hata_metni`, `sunucu/sunucu.py`). Testler: `SanalYaziciTestleri` (2), `GirisHataMetniTestleri`, `test_yonetici_hesabiyla_program_girisi_aciklanir`.
 - 2026-11-22 — Claude — **Windows'ta testler: açık veritabanı.** Windows'ta 133 sunucu testi geçici klasör silinirken "dosya kullanımda" (WinError 32) hatası veriyordu; testler veritabanını kapatmıyordu. `Depo.kapat()` eklendi; testler klasörü silmeden önce çağırır (`sunucu/sunucu.py`, `sunucu/test_sunucu.py`, `sunucu/test_dukkan.py`, `test_baglanti.py`). Linux'ta Windows kuralı (açık dosyalı klasör silinmez) taklit edilerek 343 testin geçtiği doğrulandı.
 - 2026-11-22 — Claude — **D-listesi kapandı: durum, test sayısı (343), plan işaretleri** (`PROJE_HARITASI.md`, `PLAN.md`).
 - 2026-11-22 — Claude — **D13: belge tutarlılığı.** `PROJE_HARITASI.md`: dosya tablosu (`VPS_PROMPT.txt` depoda yok, `gereksinimler-test.txt`, `belgeler/`), "Yükleme sunucusu nasıl çalışır" sürüm 4'e göre yeniden yazıldı, test komutu; `PLAN.md` açık soruların cevapları (1, 4, 5, 7); `VPS_KURULUM.md` "Durum" bugüne göre; yeni `belgeler/BENIOKU.md` (hangi PDF eski) ve `gereksinimler-test.txt`. Ayrıca 22 Kasım kararı: kod listesini (D1–D13) DeepSeek değil Claude yaptı (`gorevler/BENIOKU.md`, `gorevler/DEEPSEEK.md`).

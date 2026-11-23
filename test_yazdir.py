@@ -71,6 +71,26 @@ class AyarMetniTestleri(unittest.TestCase):
         self.assertIn("paper=A4", yazdir.sumatra_ayarlari(satir))
 
 
+class SanalYaziciTestleri(unittest.TestCase):
+    """Kâğıda basmayan (dosyaya kaydeden) yazıcılar baştan söylenir."""
+
+    def test_sanal_yazicilar(self):
+        for ad in ("Microsoft Print to PDF", "Microsoft XPS Document Writer",
+                   "OneNote (Desktop)", "OneNote for Windows 10", "Fax",
+                   "Adobe PDF", "PDF24"):
+            self.assertTrue(yazdir.sanal_yazici_mi(ad), ad)
+        for ad in ("KONICA MINOLTA bizhub C750i PCL", "Konica BW",
+                   "HP LaserJet", "", None):
+            self.assertFalse(yazdir.sanal_yazici_mi(ad), ad)
+
+    def test_sumatra_ic_kayitlari_hata_metnine_girmez(self):
+        cikti = ("ParseFlags: argName: '-print-to', arg: 33\n"
+                 "ParseFlags: argName: '-silent', arg: 1\n")
+        self.assertEqual(yazdir.sumatra_hata_metni(cikti), "")
+        self.assertEqual(yazdir.sumatra_hata_metni(
+            cikti + "printer not found"), "printer not found")
+
+
 class BaskiReddiTestleri(unittest.TestCase):
     """SumatraPDF yoksa baskı yapılmamalı (ayarlar garanti edilemez)."""
 

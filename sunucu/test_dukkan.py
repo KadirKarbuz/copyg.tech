@@ -693,6 +693,18 @@ class ProgramGirisTestleri(DukkanTemeli):
         self.assertEqual((kod, veri["durum"]), (403, "reddedildi"))
         self.assertEqual(self.depo.cihazlar(d["id"]), [])
 
+    def test_yonetici_hesabiyla_program_girisi_aciklanir(self):
+        """Programa yönetici e-postasıyla girilince "şifre yanlış" değil,
+        "dükkân hesabıyla girilir" denir (şifre doğruysa)."""
+        kod, veri = self.program_giris("yonetici@ornek.com",
+                                       "yonetici-sifresi-123")
+        self.assertEqual((kod, veri["durum"]), (401, "yonetici"))
+        self.assertIn("dükkân hesabı", veri["hata"])
+        self.assertNotIn("anahtar", veri)
+        kod, veri = self.program_giris("yonetici@ornek.com", "yanlis-sifre-00")
+        self.assertEqual(kod, 401)
+        self.assertNotIn("durum", veri)
+
     def test_onayli_hesap_her_giriste_ayri_anahtar(self):
         d = self.kaydol()
         self.onayla(d)

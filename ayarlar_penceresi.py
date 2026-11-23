@@ -19,6 +19,21 @@ TEMA_ETIKETLERI = {"Açık": "acik", "Koyu": "koyu"}
 TEMA_TERS = {v: k for k, v in TEMA_ETIKETLERI.items()}
 
 
+
+def giris_hata_metni(kod, durum, mesaj):
+    """Program girişinde 401/403 yanıtının kullanıcıya gösterilecek metni."""
+    if durum == "yonetici":
+        return ("Bu bir yönetici hesabı. Programa dükkân hesabıyla girilir; "
+                "dükkânınızı copyg.tech/kayit adresinden kaydedin.")
+    if kod == 401:
+        return "E-posta ya da şifre yanlış."
+    return {
+        "bekliyor": "Dükkanınız henüz onaylanmadı; onay bekliyor.",
+        "reddedildi": "Dükkan başvurusu reddedildi.",
+        "askida": "Dükkan hesabı askıya alınmış.",
+    }.get(durum, f"Dükkan onaylı değil: {mesaj}")
+
+
 class AyarlarPenceresi(tk.Toplevel):
     """Sekmeler: Fiyatlar, Yazıcılar, Sunucu, Hizmetler, Görünüm, Araçlar."""
 
@@ -366,16 +381,8 @@ class AyarlarPenceresi(tk.Toplevel):
             except tk.TclError:
                 pass
         except sunucu_istemci.YetkiHatasi as e:
-            if e.kod == 401:
-                mesaj = "E-posta ya da şifre yanlış."
-            else:
-                durum = getattr(e, "durum", None)
-                mesaj = {
-                    "bekliyor": "Dükkanınız henüz onaylanmadı; onay bekliyor.",
-                    "reddedildi": "Dükkan başvurusu reddedildi.",
-                    "askida": "Dükkan hesabı askıya alınmış.",
-                }.get(durum, f"Dükkan onaylı değil: {e.mesaj}")
-            self._giris_sonucu(mesaj)
+            self._giris_sonucu(giris_hata_metni(
+                e.kod, getattr(e, "durum", None), e.mesaj))
         except sunucu_istemci.SunucuHatasi as e:
             if e.kod == 429:
                 mesaj = "Çok fazla giriş denemesi; biraz sonra tekrar deneyin."

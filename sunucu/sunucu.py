@@ -2271,10 +2271,17 @@ class IstekIsleyici(BaseHTTPRequestHandler):
                               "tekrar deneyin.", 429)
         depo = self.server.depo
         bilgi = depo.dukkan_giris_bilgisi(eposta)
-        if not sifre_dogrula(sifre[:200],
-                             bilgi["sifre_ozet"] if bilgi else None):
+        yonetici = None if bilgi else depo.yonetici_giris_bilgisi(eposta)
+        ozet = (bilgi or yonetici or {}).get("sifre_ozet")
+        if not sifre_dogrula(sifre[:200], ozet):
             sinir.basarisiz(*anahtarlar)
             raise IstekHatasi("E-posta ya da şifre yanlış.", 401)
+        if yonetici:
+            # Şifre doğru ama bu yönetici hesabı: "şifre yanlış" demeyiz.
+            self._json({"basarili": False, "durum": "yonetici",
+                        "hata": "Bu bir yönetici hesabı; programa dükkân "
+                                "hesabıyla girilir."}, 401)
+            return
         d = depo.dukkan_getir(bilgi["id"])
         if d["durum"] != "onayli":
             self._json({"basarili": False, "durum": d["durum"],

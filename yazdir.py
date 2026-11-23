@@ -402,6 +402,25 @@ def pdfe_cevir(yol, hedef_klasor, soffice_yolu=None):
 # YAZICIYA GÖNDERME
 # ---------------------------------------------------------------------------
 
+# Kâğıda basmayan, dosyaya kaydeden "yazıcılar". SumatraPDF sessiz modda
+# kaydetme penceresi açamadığı için bunlara baskı hep başarısız olur.
+_SANAL_YAZICI_PARCALARI = ("print to pdf", "xps document writer", "onenote",
+                           "fax", "faks", "pdf")
+
+
+def sanal_yazici_mi(ad):
+    """Yazıcı adı kâğıda basmayan bir sanal yazıcı mı? (PDF, XPS, OneNote, Faks)"""
+    ad = (ad or "").lower()
+    return bool(ad) and any(p in ad for p in _SANAL_YAZICI_PARCALARI)
+
+
+def sumatra_hata_metni(cikti):
+    """SumatraPDF çıktısından kendi iç kayıt satırlarını (ParseFlags…) atar."""
+    satirlar = [s.strip() for s in (cikti or "").splitlines()]
+    return "\n".join(s for s in satirlar
+                     if s and not s.startswith("ParseFlags"))
+
+
 def pdf_yazdir(pdf_yolu, yazici, satir, sumatra_yolu=None):
     """PDF'i yazıcıya gönderir.
 
@@ -434,5 +453,9 @@ def pdf_yazdir(pdf_yolu, yazici, satir, sumatra_yolu=None):
         return False, f"SumatraPDF çalıştırılamadı: {e}", True
     if sonuc.returncode == 0:
         return True, "SumatraPDF'e gönderildi (ayarlar uygulandı).", True
-    ayrinti = (sonuc.stderr or sonuc.stdout or "").strip()
-    return False, f"SumatraPDF hata verdi ({sonuc.returncode}): {ayrinti}", True
+    ayrinti = sumatra_hata_metni((sonuc.stderr or "") + "\n"
+                                 + (sonuc.stdout or ""))
+    return (False,
+            f"SumatraPDF '{yazici}' yazıcısına basamadı (kod {sonuc.returncode})"
+            + (f": {ayrinti}" if ayrinti else
+               ". Yazıcı açık ve bağlı mı, adı doğru mu bakın."), True)

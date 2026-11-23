@@ -371,3 +371,17 @@ class OfisSirasiTestleri(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GirisHataMetniTestleri(unittest.TestCase):
+    """Programın giriş hatası metinleri (Ayarlar → Sunucu)."""
+
+    def test_metinler(self):
+        import ayarlar_penceresi as ap
+        self.assertEqual(ap.giris_hata_metni(401, None, ""),
+                         "E-posta ya da şifre yanlış.")
+        self.assertIn("onay", ap.giris_hata_metni(403, "bekliyor", ""))
+        yonetici = ap.giris_hata_metni(401, "yonetici", "")
+        self.assertIn("dükkân hesabıyla", yonetici)
+        self.assertIn("copyg.tech/kayit", yonetici)
+        self.assertIn("xyz", ap.giris_hata_metni(403, None, "xyz"))
