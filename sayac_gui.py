@@ -1569,6 +1569,13 @@ class Uygulama:
             messagebox.showwarning("Yazıcı yok",
                                    "Önce bir yazıcı seçin (Yazıcıları Yenile).")
             return
+        if yazdir.sanal_yazici_mi(yazici):
+            messagebox.showwarning(
+                "Sanal yazıcı",
+                f"'{yazici}' kâğıda basmayan bir sanal yazıcı (PDF/XPS/"
+                f"OneNote/Faks). Program bunlara baskı göndermez.\n\n"
+                f"Listeden gerçek bir yazıcı seçin.")
+            return
 
         hazir, atlanan, basilamazlar = [], [], []
         for satir in secili:
