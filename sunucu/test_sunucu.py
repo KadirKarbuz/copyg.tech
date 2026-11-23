@@ -232,6 +232,28 @@ class YuklemeTestleri(SunucuTestTemeli):
         self.assertEqual(kod, 413)
         self.assertIn("en çok", veri["hata"])
 
+    def test_zip_icinde_12_dosya_kabul(self):
+        """D1: gönderim başına dosya sınırı ZIP içindekileri saymaz."""
+        zip_veri = zip_yap([(f"ders{i}.pdf", PDF) for i in range(12)])
+        kod, veri = self.yukle([("dersler.zip", zip_veri)])
+        self.assertEqual(kod, 200, veri)
+        self.assertEqual(len(veri["isler"]), 12)
+
+    def test_parca_sayisi_siniri_zip_dahil(self):
+        self.depo.ayarlar["istek_basina_dosya_limiti"] = 2
+        kod, veri = self.yukle([(f"{i}.zip", zip_yap([("a.pdf", PDF)]))
+                                for i in range(3)])
+        self.assertEqual(kod, 413)
+        self.assertIn("en çok", veri["hata"])
+
+    def test_toplam_yazdirilabilir_siniri(self):
+        self.depo.ayarlar["zip_icerik_limiti"] = 5
+        zip_veri = zip_yap([(f"{i}.pdf", PDF) for i in range(3)])
+        kod, veri = self.yukle([("a.zip", zip_veri), ("b.zip", zip_veri)])
+        self.assertEqual(kod, 413, veri)
+        self.assertIn("ZIP", veri["hata"])
+        self.assertEqual(self.depo.isler, {})
+
     def test_bos_gonderim(self):
         kod, veri = self.yukle([])
         self.assertEqual(kod, 400)

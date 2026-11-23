@@ -83,20 +83,21 @@ main.genis { max-width: 760px; }
 /* -- adımlar -- */
 .adimlar {
   display: flex; gap: 6px; margin: 4px 0 16px; padding: 0; list-style: none;
-  counter-reset: adim; font-size: 14px; color: var(--soluk);
+  font-size: 14px; color: var(--soluk);
 }
 .adimlar li {
   flex: 1; display: flex; flex-direction: column; align-items: center;
   gap: 4px; text-align: center;
 }
-.adimlar li::before {
-  counter-increment: adim; content: counter(adim);
-  width: 30px; height: 30px; border-radius: 50%;
-  display: grid; place-items: center; font-weight: 700;
-  background: var(--yuzey); border: 1px solid var(--cizgi);
+.adimlar li svg {
+  width: 44px; height: 44px; padding: 8px; box-sizing: border-box;
+  border-radius: 50%; background: var(--yuzey); border: 1px solid var(--cizgi);
+  fill: none; stroke: currentColor; stroke-width: 3.4;
+  stroke-linejoin: round; stroke-linecap: round;
 }
+.adimlar li svg .ic { fill: currentColor; stroke: none; }
 .adimlar li.etkin { color: var(--yazi); font-weight: 600; }
-.adimlar li.etkin::before { background: var(--vurgu); border-color: var(--vurgu); color: #fff; }
+.adimlar li.etkin svg { background: var(--vurgu); border-color: var(--vurgu); color: #fff; }
 
 /* -- düğmeler -- */
 .dugme {

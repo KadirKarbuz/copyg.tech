@@ -389,11 +389,12 @@ Fazlar:
    güvenliği (C5), ✅ siteden gelen işi tek bilgisayar alır (C3) —
    `main`'de, canlıya kurulum bekliyor; ⏳ eski anahtar ve varsayılan
    dükkân kapanır (V1, VPS ajanında).
-2. ◐ Önemli: ✅ küçük renk kuralı (C6), ✅ "Gönder" taramayı beklemesin
-   (C7), ✅ şifre sıfırlama komutu (C8), ✅ yöneticiye iki adımlı doğrulama
-   (C9) — kod bitti, birleştirme ve canlıya kurulum bekliyor; ⏳ D1–D4
-   (DeepSeek).
-3. ⏳ Küçük düzeltmeler ve belgeler: D5–D13.
+2. ✅ Önemli: küçük renk kuralı (C6), "Gönder" taramayı beklemesin (C7),
+   şifre sıfırlama komutu (C8), yöneticiye iki adımlı doğrulama (C9) —
+   `main`'de; D1–D4 — kod bitti, birleştirme bekliyor. Hepsi canlıya
+   kurulum bekliyor.
+3. ✅ Küçük düzeltmeler ve belgeler: D5–D13 — kod bitti, birleştirme
+   bekliyor.
 4. ⏳ Sunucu bakımı: V2–V6.
 5. ⏳ Paket ve dükkân denemesi: SumatraPDF, Windows testleri ve EXE, paket
    0.9, uçtan uca prova, Sürüm 3'teki 10 satırlık baskı tablosu.
@@ -422,14 +423,19 @@ fiyat kataloğu (fiyat kasada alınıyor).
 
 1. **Bir kısmı renkli olan dosyada kasada nasıl fiyat alınıyor?** Yalnızca
    renkli sayfalar mı renkli fiyattan, yoksa dosyanın tamamı mı?
+   **Cevap (2026-11-19):** Yalnız gerçekten renkli sayfalar renkli fiyattan;
+   çift yüzde her yüz kendi fiyatını öder; sayfanın %0,5'inden azı renkliyse
+   siyah-beyaz sayılır (görev C6). Fiyatları her dükkân kendisi belirler.
 2. Siyah-beyaz Konica'nın modeli nedir? A3 basıyor mu?
 3. Dükkan bilgisayarında Windows'un hangi sürümü var ve yazıcılar hangi adla
    kurulu? ("Yazıcılar ve tarayıcılar" listesindeki adlar.)
 4. O bilgisayarda Microsoft Office (Word ve PowerPoint) kurulu mu? Kuruluysa
-   LibreOffice gerekmez.
-5. Yükleme sayfası için alan adı var mı?
+   LibreOffice gerekmez. **Cevap (2026-11-19):** Dükkânda Microsoft Office var.
+5. Yükleme sayfası için alan adı var mı? **Cevap (2026-11-19):** Alan adı:
+   copyg.tech (kurulu).
 6. Makinelerde çalışmayan özellikler hangileri? (çift yüz, tepsi, zımba)
-7. C750i'de A3 kâğıt hangi tepside duruyor?
+7. C750i'de A3 kâğıt hangi tepside duruyor? **Cevap (2026-11-19):**
+   Tepsiler değişiyor; tepsi seçimi 1.0'dan sonraya bırakıldı.
 
 1. soru Sürüm 1'i etkiler. Diğerleri Sürüm 3'teki dükkan denemesine kadar
 bekleyebilir.

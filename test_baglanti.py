@@ -15,6 +15,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 KOK = Path(__file__).resolve().parent
@@ -316,6 +317,133 @@ class QrTestleri(unittest.TestCase):
         self.assertIn(self.METIN, html)
         self.assertIn("td.s", html)
 
+
+
+class YerelBudamaTestleri(unittest.TestCase):
+    """D3: basılmış ve sunucudan silinmiş, 30 günden eski kayıtlar budanır."""
+
+    SIMDI = datetime(2026, 11, 22, 12, 0, 0)
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def _kayit(self, harf, **alanlar):
+        is_id = harf * 32
+        klasor = self.yerel.dosyalar / is_id
+        klasor.mkdir(parents=True)
+        dosya = klasor / "odev.pdf"
+        dosya.write_bytes(PDF)
+        self.assertTrue(self.yerel.ekle(is_kaydi(is_id, "odev.pdf"), dosya))
+        self.yerel.guncelle(is_id, **alanlar)
+        return is_id
+
+    def test_eski_basilmis_kayitlar_budanir(self):
+        once = lambda gun: (self.SIMDI - timedelta(days=gun)).isoformat(
+            timespec="seconds")
+        a = self._kayit("a", durum="basildi", sunucudan_silindi=True,
+                        eklendi=once(40))
+        b = self._kayit("b", durum="basildi", sunucudan_silindi=True,
+                        eklendi=once(10))
+        c = self._kayit("c", durum="bekliyor", eklendi=once(40))
+        d = self._kayit("d", durum="basildi", sunucudan_silindi=False,
+                        eklendi=once(40))
+        e = self._kayit("e", durum="basildi", sunucudan_silindi=True,
+                        eklendi="bozuk")
+        f = self._kayit("f", durum="silindi", sunucudan_silindi=True,
+                        eklendi=once(40))
+
+        self.assertEqual(self.yerel.eskileri_buda(simdi=self.SIMDI), 2)
+
+        yeniden = yerel_kayit.YerelKayit(self.kok)
+        for is_id in (a, f):
+            self.assertFalse(yeniden.var_mi(is_id))
+            self.assertFalse((self.yerel.dosyalar / is_id).exists())
+        for is_id in (b, c, d, e):
+            self.assertTrue(yeniden.var_mi(is_id), is_id[0])
+        self.assertEqual(self.yerel.eskileri_buda(simdi=self.SIMDI), 0)
+
+
+class ElleSiraTestleri(unittest.TestCase):
+    """D10: elle eklenen işler günlük E-1, E-2… numarası alır."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    def test_gun_icinde_artar_ertesi_gun_sifirlanir(self):
+        bugun = date(2026, 11, 22)
+        self.assertEqual([self.yerel.elle_sira_al(bugun) for _ in range(3)],
+                         ["E-1", "E-2", "E-3"])
+        self.assertEqual(self.yerel.elle_sira_al(date(2026, 11, 23)), "E-1")
+
+    def test_yeniden_acilinca_surer(self):
+        bugun = date(2026, 11, 22)
+        self.yerel.elle_sira_al(bugun)
+        self.yerel.elle_sira_al(bugun)
+        yeniden = yerel_kayit.YerelKayit(self.kok)
+        self.assertEqual(yeniden.elle_sira_al(bugun), "E-3")
+
+    def test_bozuk_dosyada_birden_baslar(self):
+        (self.kok / "elle_sira.json").write_text("bozuk", encoding="utf-8")
+        self.assertEqual(self.yerel.elle_sira_al(date(2026, 11, 22)), "E-1")
+        (self.kok / "elle_sira.json").write_text('{"tarih": 5, "son": "x"}',
+                                                  encoding="utf-8")
+        self.assertEqual(self.yerel.elle_sira_al(date(2026, 11, 22)), "E-1")
+
+
+class HataGunluguTestleri(unittest.TestCase):
+    """D11: beklenmeyen hatalar program_verisi/hata.log dosyasına yazılır."""
+
+    def setUp(self):
+        self.gecici = tempfile.TemporaryDirectory()
+        self.kok = Path(self.gecici.name) / "program_verisi"
+        self.yerel = yerel_kayit.YerelKayit(self.kok)
+        self.log = self.kok / "hata.log"
+
+    def tearDown(self):
+        self.gecici.cleanup()
+
+    @staticmethod
+    def _hata(mesaj="deneme"):
+        try:
+            raise ValueError(mesaj)
+        except ValueError as e:
+            return e
+
+    def test_hata_satiri_yazilir(self):
+        self.yerel.hata_kaydet("sayim", self._hata())
+        satir = json.loads(self.log.read_text(encoding="utf-8")
+                           .strip().splitlines()[-1])
+        self.assertEqual(satir["tur"], "ValueError")
+        self.assertEqual(satir["mesaj"], "deneme")
+        self.assertEqual(satir["yer"], "sayim")
+        self.assertIn("ValueError", satir["iz"])
+        self.assertIn("tarih", satir)
+
+    def test_buyuyunce_dondurulur(self):
+        for i in range(10):
+            self.yerel.hata_kaydet("sayim", self._hata(f"deneme {i}"),
+                                   en_cok_bayt=200)
+        eski = self.kok / "hata.log.1"
+        self.assertTrue(eski.is_file())
+        satirlar = self.log.read_text(encoding="utf-8").strip().splitlines()
+        self.assertLess(len(satirlar), 10)
+        for satir in satirlar + eski.read_text(
+                encoding="utf-8").strip().splitlines():
+            json.loads(satir)
+
+    def test_yazilamazsa_hata_firlatmaz(self):
+        self.yerel.klasor = Path(self.gecici.name) / "yok" / "yok"
+        self.yerel.hata_kaydet("sayim", self._hata())   # istisna yok
 
 
 class SilinenlerTestleri(unittest.TestCase):

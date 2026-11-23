@@ -1311,6 +1311,38 @@ class SiteTestleri(DukkanTemeli):
                 kullanilan |= set(re.findall(r'\bt\("(\w+)"[,)]', icerik))
         self.assertEqual(kullanilan - anahtarlar["tr"], set())
 
+    def test_panelde_a3_carpani(self):
+        """D7: panel fiyat tablosu A3 çarpanını da gösterir."""
+        panel = (SITE / "panel.js").read_text(encoding="utf-8")
+        self.assertIn('t("f_a3")', panel)
+        self.assertIn("a3_carpani", panel)
+
+    def test_panelde_foto_anahtari_gizli(self):
+        """D8: foto sözleşmede kalır ama panelde anahtarı çizilmez."""
+        panel = (SITE / "panel.js").read_text(encoding="utf-8")
+        self.assertIn('"foto"', panel)
+        self.assertIn("GORUNEN_HIZMETLER.forEach", panel)
+        self.assertNotIn("    HIZMETLER.forEach", panel)
+
+    def test_musteri_sayfasinda_resimli_adimlar(self):
+        """D9: adımlar numara yerine küçük çizimlerle gösterilir."""
+        sayfa = (SITE / "index.html").read_text(encoding="utf-8")
+        bas = sayfa.index('class="adimlar"')
+        blok = sayfa[bas:sayfa.index("</ol>", bas)]
+        self.assertEqual(blok.count("<svg"), 3)
+        for n in (1, 2, 3):
+            self.assertRegex(blok, rf'<li id="adim-{n}"[^>]*>')
+            self.assertIn(f'<span data-i18n="adim{n}"></span>', blok)
+        # ortak.js data-i18n öğesinin içini siler: <li>'de olursa çizim gider.
+        self.assertNotRegex(blok, r"<li[^>]*data-i18n")
+
+    def test_eski_yukleme_yolu_kapanir(self):
+        """D1: varsayılan dükkân kapalıyken kodsuz /api/yukle de kapalı."""
+        self.depo.ayarlar["ana_sayfa_varsayilan_dukkan"] = False
+        govde, tur = govde_olustur([("a.pdf", PDF)], [{}])
+        kod, _ = self.istek("/api/yukle", govde, tur)
+        self.assertEqual(kod, 404)
+
     def test_pdf_belgesi_pdfjs_6_ile_kapatilir(self):
         """pdf.js 6'da belgenin destroy() yöntemi yok; loadingTask.destroy().
 

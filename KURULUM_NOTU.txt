@@ -1,33 +1,60 @@
-FOTOKOPİ SAYAÇ — KURULUM NOTU
-=============================
+COPYG DÜKKÂN PROGRAMI — KURULUM NOTU
+====================================
 
-DİĞER BİLGİSAYARDA KURULUM (Python GEREKMEZ):
+1. KLASÖRDE NE VAR
+------------------
+- sayac_gui.exe    : programın kendisi (Python kurmak gerekmez)
+- SumatraPDF.exe   : baskı için ŞART. Yoksa program baskı yapmaz.
+- fiyatlar.json    : fiyatlar (silmeyin; programın yanında durmalı)
+- ayarlar.json     : yazıcı adları ve site bağlantısı (programın yanında)
+- KULLANIM.txt     : günlük kullanım
+- KURULUM_NOTU.txt : bu not
 
-1. Bu ZIP'i (örn. "fotokopi-sayac" klasörüne) açın.
-2. Klasörün içinde şunlar olacak:
-   - sayac_gui.exe   → programın kendisi
-   - fiyatlar.json   → fiyat ayarları (BUNU SİLMEYİN!)
-   - ayarlar.json    → yazıcı adları ve sunucu adresi/anahtarı
-   - SumatraPDF.exe  → baskı ayarları için gerekli (elle konur)
-   - KULLANIM.txt    → nasıl kullanılır
-   - KURULUM_NOTU.txt→ bu not
-3. sayac_gui.exe'ye çift tıklayın. Başka hiçbir şey kurulmaz.
+Word ve PowerPoint dosyalarını basmak için bilgisayarda Microsoft Office
+ya da LibreOffice kurulu olmalı.
 
-ÖNEMLİ:
-- fiyatlar.json her zaman EXE'nin YANINDA durmalı.
-- ayarlar.json içine "sunucu_anahtari" yazılmalı; yoksa program sunucudan
-  iş alamaz (elle dosya ekleme yine çalışır). "sunucu_adresi" hazır:
-  https://copyg.tech
-- program_verisi klasörü ilk açılışta kendiliğinden oluşur; gelen işler ve
-  baskı kayıtları oradadır. Silmeyin (yedek için kopyalayın).
-- Fiyatları değiştirmek için fiyatlar.json'ı Not Defteri ile açıp
-  rakamları değiştirin, kaydedin, programı yeniden açın.
-- İlk açılış biraz yavaş olabilir (10-20 saniye) — normaldir.
+2. DÜKKÂN HESABI
+----------------
+Önce tarayıcıda copyg.tech/kayit adresinden dükkânınızı kaydedin.
+Yönetici onaylayınca e-posta ve şifrenizle giriş yapabilirsiniz.
 
-WINDOWS UYARISI (SmartScreen):
-- "Windows bilinmeyen bir uygulamayı çalıştırmayı engelledi" derse:
-  "Ek bilgi" → "Yine de çalıştır" deyin.
+3. İLK AÇILIŞ
+-------------
+sayac_gui.exe'ye çift tıklayın. İlk açılış 10-20 saniye sürebilir.
+Windows "bilinmeyen uygulama" uyarısı verirse: "Ek bilgi" → "Yine de
+çalıştır".
 
-E-POSTA İLE GÖNDERİRKEN:
-- EXE dosyaları bazı e-posta servisleri tarafından engellenir.
-- Gmail 25 MB sınırı var; EXE büyükse WeTransfer veya Google Drive kullanın.
+4. AYARLAR (programda "Ayarlar" düğmesi)
+-----------------------------------------
+- Sunucu: dükkân e-postası ve şifresiyle "Giriş yap". Şifre bilgisayara
+  kaydedilmez; bilgisayara yalnız bu cihaza özel bir anahtar yazılır.
+  Giriş yapılmazsa program yine çalışır, yalnız siteden iş gelmez.
+- Yazıcılar: renkli ve siyah-beyaz yazıcıyı listeden seçin.
+- Fiyatlar: fiyatları girin ve "Kaydet"e basın. Fiyatlar müşteri
+  sayfasına da gider.
+
+5. BİRDEN ÇOK BİLGİSAYAR VARSA
+------------------------------
+Siteden gelen işleri yalnız bir bilgisayar alır (aynı iş iki kez
+basılmasın diye). Hangisinin alacağını tarayıcıdaki dükkân panelinden
+seçin: copyg.tech/panel → "Bağlı cihazlar" → "İşleri bu bilgisayar
+alsın". Müşteri sayfasındaki fiyatlar da o bilgisayardan gelir. Öteki
+bilgisayarlar elle eklenen dosyalarla çalışmaya devam eder.
+
+6. QR KOD
+---------
+Dükkâna asılacak QR kodu programdaki "QR Kod Çıktısı" düğmesiyle
+hazırlanır (tarayıcı açılır, Ctrl+P ile basılır). Dükkân panelinde de
+QR kodu indirme ve yazdırma yeri vardır. QR kod dükkânınızın kendi
+sayfasına gider; önce Ayarlar → Sunucu'dan giriş yapılmış olmalı.
+
+7. GÜVENLİK
+-----------
+- Bilgisayara bir Windows kullanıcı şifresi koyun.
+- "program_verisi" klasörü müşteri dosyalarını ve iş kayıtlarını tutar.
+  Silmeyin, başkasına vermeyin.
+
+8. SORUN OLURSA
+---------------
+Program beklenmeyen bir sorunu "program_verisi\hata.log" dosyasına yazar.
+Destek isterken bu dosyayı gönderin (içinde şifre ya da anahtar yoktur).

@@ -151,6 +151,14 @@ def satir_etiketleri(satir):
     return etiketler
 
 
+def kapanis_uyarisi(yazdirma_suruyor):
+    """Pencere kapanırken sorulacak soru; gerek yoksa boş metin."""
+    if not yazdirma_suruyor:
+        return ""
+    return ("Yazdırma henüz bitmedi. Şimdi kapatırsanız gönderilmemiş "
+            "dosyalar basılmaz.\n\nYine de kapatılsın mı?")
+
+
 def satir_degerleri(satir):
     """Satırı tabloda/CSV'de gösterilecek metinlere çevirir (durumuna göre).
 
@@ -293,6 +301,8 @@ class Uygulama:
         self.kok.after(100, self._kuyruk_isle)
         # Pencere kapanırken arka plandaki sayıcıya da dur denir
         self.kok.protocol("WM_DELETE_WINDOW", self.pencereyi_kapat)
+        # Tk geri çağırma hataları da hata.log'a (yoksa sessizce kaybolur)
+        self.kok.report_callback_exception = self._tk_hatasi
 
         # Yerelde bekleyen işleri (program kapalıyken indirilmiş) tabloya koy
         self._bekleyen_yerel_isleri_yukle()
@@ -436,6 +446,10 @@ class Uygulama:
         self.baski_ozeti_degiskeni = tk.StringVar(value="")
         ttk.Label(alt, textvariable=self.baski_ozeti_degiskeni,
                   foreground="#333").pack(anchor="w")
+
+        # Kasiyer için seçili işlerin toplamı (kasaya giden tutar)
+        self.secili_degiskeni = tk.StringVar(value="Seçili: —")
+        ttk.Label(alt, textvariable=self.secili_degiskeni).pack(anchor="w")
 
         self.uyari_degiskeni = tk.StringVar(value="")
         ttk.Label(alt, textvariable=self.uyari_degiskeni,
@@ -658,12 +672,19 @@ class Uygulama:
         - Desteklenmeyen türler 'desteklenmiyor' notuyla listede görünür
         """
         yeni = 0
+        numara = None  # bir kerede eklenenler bir müşterinin: aynı numara
         for yol, gosterim in ikililer:
             anahtar = yol_anahtari(yol)
             if anahtar in self.ekli_yollar:
                 continue  # bu dosya listede zaten var
             self.ekli_yollar.add(anahtar)
+            if numara is None:
+                try:
+                    numara = self.yerel.elle_sira_al()
+                except OSError:
+                    numara = ""
             satir = yeni_satir(yol, gosterim)
+            satir["sira"] = numara
             self.satirlar.append(satir)
             self._satir_ekle(satir)
             yeni += 1
@@ -895,6 +916,7 @@ class Uygulama:
                 dur.wait(saniye)
                 continue
             except Exception as e:  # beklenmedik hata programı çökertmesin
+                self.yerel.hata_kaydet("yoklama", e)
                 if self._sunucu_durumu != "hata":
                     self._sunucu_durumu = "hata"
                     self.sonuc_kuyrugu.put(
@@ -935,6 +957,7 @@ class Uygulama:
         """Program kapalıyken indirilmiş, henüz basılmamış işleri tabloya koyar."""
         self.yerel.basilan_dosyalari_temizle()
         try:
+            self.yerel.eskileri_buda()
             self.yerel.silinenleri_temizle()
         except OSError:
             pass  # temizlik yapılamadı diye açılış durmaz
@@ -1098,6 +1121,7 @@ class Uygulama:
                     satir["not"] = f"HATA: {e}"
                 except Exception as e:
                     # Hiçbir beklenmedik sorun programı çökertmesin
+                    self.yerel.hata_kaydet("sayim", e)
                     satir["yontem"] = "-"
                     satir["not"] = f"HATA: beklenmeyen sorun ({type(e).__name__}: {e})"
                 self.sonuc_kuyrugu.put(("satir", satir))
@@ -1162,8 +1186,20 @@ class Uygulama:
                 self.sunucu_durum_degiskeni.set(
                     self._sunucu_durum_metni())
 
+    def _tk_hatasi(self, tur, deger, iz):
+        """Düğme/olay işlerken çıkan beklenmeyen hata: kaydet ve söyle."""
+        self.yerel.hata_kaydet("tk", deger)
+        try:
+            self.durum_degiskeni.set(
+                "Beklenmeyen sorun kaydedildi (hata.log).")
+        except tk.TclError:
+            pass
+
     def _kuyruk_hatasi(self, tur, hata):
         """İşlenemeyen mesajı durum satırında söyler (sessiz kalmaz)."""
+        yerel = getattr(self, "yerel", None)  # pencere tam kurulmadan da çalışır
+        if yerel is not None:
+            yerel.hata_kaydet("pencere", hata)
         self.durum_degiskeni.set(
             f"Beklenmeyen sorun ({tur}): {type(hata).__name__}: {hata}")
 
@@ -1295,6 +1331,18 @@ class Uygulama:
             self.baski_degiskeni.set(secili[0]["baski"])
             self.renk_degiskeni.set(secili[0].get("renk_modu") or "Otomatik")
             self.kagit_degiskeni.set(secili[0].get("kagit") or "Otomatik")
+        self._secili_toplami_guncelle()
+
+    def _secili_toplami_guncelle(self):
+        """Alt şeritteki "Seçili" satırı: seçili işlerin kasaya gidecek toplamı."""
+        secili = self._secili_satirlar()
+        if not secili:
+            self.secili_degiskeni.set("Seçili: —")
+            return
+        t = sayac.secili_toplam(secili)
+        self.secili_degiskeni.set(
+            f"Seçili: {t['dosya']} dosya — {t['yuz']} yüz, "
+            f"{t['yaprak']} yaprak — {sayac.para(t['fiyat'])} TL")
 
     def ayar_uygula(self):
         """Kopya ve baskı türünü seçili tüm dosyalara uygular."""
@@ -1352,6 +1400,7 @@ class Uygulama:
             self.toplam_degiskeni.set("Toplam: —")
             self.baski_ozeti_degiskeni.set("")
             self.uyari_degiskeni.set("")
+            self._secili_toplami_guncelle()
             return
 
         sayilan = [s for s in self.satirlar
@@ -1365,6 +1414,8 @@ class Uygulama:
                    if s.get("uyari") or s.get("renk_uyarisi")]
 
         ozet = sayac.baski_ozeti(self.satirlar)
+        # Basılamaz satırlar da toplama girmez (Baskı özeti gibi).
+        fiyat = sayac.secili_toplam(self.satirlar)["fiyat"]
         self.toplam_degiskeni.set(
             f"Dosya: {len(self.satirlar)}   |   "
             f"Sayfa: {ozet['sayfa']} "
@@ -1373,7 +1424,7 @@ class Uygulama:
             f"(SB {ozet['siyah_yuz']}, renkli {ozet['renkli_yuz']})   |   "
             f"Yaprak: {ozet['yaprak']}   |   "
             f"A4 iş: {ozet['a4']}, A3 iş: {ozet['a3']}   |   "
-            f"Fiyat: {sayac.para(sum(s['fiyat'] for s in sayilan))} TL")
+            f"Fiyat: {sayac.para(fiyat)} TL")
 
         # Kasiyer özeti: A4/A3 × SB/renkli × tek/çift yüz ayrı ayrı
         gruplar = sayac.baski_satirlari(self.satirlar, self.fiyatlar)
@@ -1401,6 +1452,7 @@ class Uygulama:
                             f"uyarı var (tabloda sarı, ayrıntı 'Not')")
         self.uyari_degiskeni.set(
             "UYARI: " + " — ".join(uyarilar) if uyarilar else "")
+        self._secili_toplami_guncelle()
 
     def _fiyatlari_oku(self):
         """fiyatlar.json'ı okur; sorunları `self.fiyat_uyarilari`'nda toplar.
@@ -1632,6 +1684,7 @@ class Uygulama:
                 except yazdir.YazdirmaHatasi as e:
                     basarili_mi, mesaj, zorlandi = False, str(e), True
                 except Exception as e:
+                    self.yerel.hata_kaydet("yazdirma", e)
                     basarili_mi = False
                     zorlandi = True
                     mesaj = f"beklenmeyen sorun ({type(e).__name__}: {e})"
@@ -1744,6 +1797,9 @@ class Uygulama:
 
     def pencereyi_kapat(self):
         """Pencere kapanırken arka plan sayıcısına dur sinyali yollar."""
+        soru = kapanis_uyarisi(self._yazdirma_suruyor)
+        if soru and not messagebox.askyesno("Yazdırma sürüyor", soru):
+            return
         self.is_kuyrugu.put(None)
         self._senkron_dur.set()  # sunucu yoklaması dursun
         self.yerel.basilan_dosyalari_temizle()  # basılan yerel kopyalar silinsin

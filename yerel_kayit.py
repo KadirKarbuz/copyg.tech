@@ -17,12 +17,15 @@ import json
 import shutil
 import sys
 import threading
-from datetime import datetime, timedelta
+import traceback
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 VERI_KLASORU = "program_verisi"
 # Tablodan silinen basılmamış site işlerinin dosyaları bu kadar gün saklanır
 SILINENLER_GUN = 7
+# Basılmış işlerin yerel kaydı bu kadar gün tutulur (D3).
+BUDAMA_GUN = 30
 
 
 def veri_klasoru(taban=None):
@@ -145,6 +148,87 @@ class YerelKayit:
             for is_id, kayit in self.isler.items():
                 if kayit.get("durum") != "bekliyor":
                     shutil.rmtree(self.dosyalar / is_id, ignore_errors=True)
+
+    def eskileri_buda(self, gun=BUDAMA_GUN, simdi=None):
+        """Basılmış (ya da silinenlere taşınmış) ve sunucudan silinmiş,
+        `gun`den eski kayıtları siler; sayısını döndürür.
+
+        `gelen_isler.json` böylece sonsuza dek büyümez. Baskı geçmişi
+        `baski_kayitlari.log` dosyasında kalır. Tarihi okunamayan kayıt
+        silinmez (tahmin edilmez).
+        """
+        sinir = (simdi or datetime.now()) - timedelta(days=gun)
+        with self.kilit:
+            silinecek = []
+            for is_id, kayit in self.isler.items():
+                if (kayit.get("durum") not in ("basildi", "silindi")
+                        or not kayit.get("sunucudan_silindi")):
+                    continue
+                try:
+                    eklendi = datetime.fromisoformat(str(kayit.get("eklendi")))
+                except ValueError:
+                    continue
+                if eklendi < sinir:
+                    silinecek.append(is_id)
+            for is_id in silinecek:
+                del self.isler[is_id]
+                shutil.rmtree(self.dosyalar / is_id, ignore_errors=True)
+            if silinecek:
+                self._yaz()
+        return len(silinecek)
+
+    def elle_sira_al(self, bugun=None):
+        """Elle eklenen iş için günün sıradaki numarası: "E-1", "E-2"…
+
+        Siteden gelen sıra numaralarıyla karışmasın diye "E-" ile başlar;
+        her gün 1'den başlar, program kapanıp açılınca kaldığı yerden sürer.
+        Dosya okunamazsa 1'den başlanır.
+        """
+        bugun = (bugun or date.today()).isoformat()
+        yol = self.klasor / "elle_sira.json"
+        with self.kilit:
+            son = 0
+            try:
+                veri = json.loads(yol.read_text(encoding="utf-8"))
+                if (isinstance(veri, dict) and veri.get("tarih") == bugun
+                        and isinstance(veri.get("son"), int)):
+                    son = veri["son"]
+            except (OSError, ValueError):
+                pass
+            son += 1
+            gecici = yol.with_suffix(".tmp")
+            gecici.write_text(json.dumps({"tarih": bugun, "son": son}),
+                              encoding="utf-8")
+            gecici.replace(yol)
+        return f"E-{son}"
+
+    def hata_kaydet(self, yer, hata, en_cok_bayt=1_000_000):
+        """Beklenmeyen bir hatayı `hata.log` dosyasına bir JSON satırı olarak
+        yazar (uzaktan destek için). Dosya `en_cok_bayt`ı geçince
+        `hata.log.1` olur. Yalnız verilen hata yazılır (ayar, anahtar, şifre
+        asla). Bu yöntem hiçbir zaman hata fırlatmaz.
+        """
+        try:
+            iz = "".join(traceback.format_exception(
+                type(hata), hata, hata.__traceback__))
+            satir = json.dumps({
+                "tarih": datetime.now().isoformat(timespec="seconds"),
+                "yer": str(yer),
+                "tur": type(hata).__name__,
+                "mesaj": str(hata)[:500],
+                "iz": iz[-4000:],
+            }, ensure_ascii=False)
+            yol = self.klasor / "hata.log"
+            with self.kilit:
+                try:
+                    if yol.stat().st_size > en_cok_bayt:
+                        yol.replace(yol.with_name("hata.log.1"))
+                except FileNotFoundError:
+                    pass
+                with open(yol, "a", encoding="utf-8") as dosya:
+                    dosya.write(satir + "\n")
+        except Exception:
+            pass  # günlük yazılamadı diye program durmaz
 
     def silinenlere_tasi(self, is_id, simdi=None):
         """Basılmamış site işini tablodan kaldırırken dosyasını saklar.

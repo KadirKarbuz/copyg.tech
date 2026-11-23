@@ -1,97 +1,84 @@
-FOTOKOPİ SAYAC — NASIL KULLANILIR
-==================================
+COPYG DÜKKÂN PROGRAMI — NASIL KULLANILIR
+=======================================
 
-PENCERELİ SÜRÜM (önerilen)
---------------------------
-1. Başlat > "cmd" yazıp Enter'a basın (komut ekranı açılır)
-2. Şu satırı kopyalayıp yapıştırın ve Enter'a basın:
+1. PROGRAMI AÇMA
+----------------
+Masaüstündeki kısayola ya da program klasöründeki sayac_gui.exe'ye çift
+tıklayın.
 
-   python "C:\Users\kadir\Desktop\evren-test\fotokopi-sayac\sayac_gui.py"
-
-   (Proje başka klasöre taşındıysa yolu ona göre değiştirin.)
-
-3. Pencerede: "Klasör Seç" veya "Dosya Ekle" ile dosyaları listeleyin
-   (sürükle-bırak da çalışır). Dosyalar arka planda sayılır.
-4. Tablodan dosya seçip Kopya / Baskı / Renk / Kâğıt değerlerini değiştirin,
-   "Uygula". ("Otomatik" seçilirse renk ve kâğıt dosyadan bulunur.)
-5. Yazdırmak için: alttaki yazıcı listesinden yazıcıyı seçin, "Yazdır"a basın.
-   Önce sayım özeti ve onay penceresi çıkar. Basılan satır "BASILDI" olur;
-   aynı dosya tekrar seçilirse program ayrıca sorar.
-6. "CSV Kaydet" ile sonucu Excel'de açılabilen dosyaya kaydedin.
-
-SUNUCUDAN GELEN İŞLER (müşteri telefonu)
-----------------------------------------
+2. SİTEDEN GELEN İŞLER (müşteri telefonundan)
+----------------------------------------------
 - Müşteri QR kodu okutup dosyasını gönderince iş birkaç saniye içinde
-  tabloya kendiliğinden düşer. Sıra numarası ve müşterinin seçtiği ayarlar
-  hazır gelir; siz isterseniz değiştirip "Yazdır"a basarsınız.
-- Dosya programa indiği anda sunucudan silinir; size ulaşan iş kaybolmaz.
-- Program kapalıyken gelen işler açılışta tabloya geri gelir.
-- Alt satırdaki "Sunucu bağlantısı..." yazısı bağlantının durumunu söyler.
-- "QR Kod Çıktısı" düğmesi, dükkana asılacak QR kodu yazdırılabilir sayfa
-  olarak hazırlar (tarayıcı açılır; Ctrl+P ile kâğıda basın).
-- Bağlantı için `ayarlar.json` içindeki `sunucu_adresi` ve
-  `sunucu_anahtari` dolu olmalı. Anahtar, sunucu kurulurken belirlenen
-  gizli değerdir; boşsa program sunucuya bağlanmaz.
-- Bağlantı gelmezse program normal çalışmaya devam eder; "Dosya Ekle" ile
-  elle iş ekleyebilirsiniz.
+  tabloya kendiliğinden düşer. "Sıra" sütununda müşterinin sıra numarası,
+  satırda müşterinin seçtiği ayarlar (renk, yüz, kâğıt, kopya) olur.
+- Müşteri numarasını söyleyince satırı bulun, gerekirse ayarı değiştirin,
+  "Yazdır"a basın.
+- Dosya programa inince sitedeki kopyası silinir; program kapalıyken
+  inmiş işler açılışta tabloya geri gelir.
+- Alt satır site bağlantısının durumunu söyler. Bağlantı yoksa program
+  yine çalışır; dosyaları elle ekleyebilirsiniz.
+- Dosyasını elle veren müşterinin işi "E-1", "E-2" gibi numara alır
+  (siteden gelen numaralarla karışmasın diye). Bir kerede eklenen bütün
+  dosyalar aynı numarayı alır. Numaralar her gün 1'den başlar.
 
-YAZDIRMA
---------
-- Baskı hep PDF'ten yapılır: PDF aynen, resimler ve Word/PowerPoint dosyaları
-  PDF'e çevrilerek gönderilir.
-- Ayarların (renk, çift yüz, kâğıt, kopya) gerçekten tutması için SumatraPDF
-  gerekir. SumatraPDF.exe'yi bu klasöre (veya programın yanına) koyun; program
-  onu kendisi bulur. Yoksa baskı YAPILMAZ; "Yazdır"a basınca program eksik
-  aracı söyler.
-- Word/PowerPoint için LibreOffice ya da Microsoft Office gerekir. Dosya
-  eklenirken bir kez PDF'e çevrilir; sayfa sayısı, renk ve kâğıt o PDF'ten
-  okunur, baskı da ondan yapılır.
-- `ayarlar.json`: renkli ve siyah-beyaz yazıcının Windows'taki adları
-  (`renkli_yazici`, `siyah_beyaz_yazici`; boş bırakılabilir). Ad yazılırsa
-  program o yazıcıyı kendisi seçer. Renkli iş siyah-beyaz yazıcıya
-  gönderilecekse ayrıca sorar. Dosya yoksa program varsayılanlarla oluşturur.
-- A4'e yakın ölçüler (Letter, 16:9 slayt) sessizce A4 sayılır. A4'ten belirgin
-  büyük ama A3 olmayan ölçüde A4 kullanılır; tabloda "A4*" görünür.
+3. DOSYA EKLEME VE AYAR
+-----------------------
+- Dosyaları üstteki alana sürükleyip bırakın ya da "Dosya Ekle" /
+  "Klasör Seç" düğmelerini kullanın. Dosyalar arka planda sayılır.
+- Tablodan bir ya da birkaç satır seçin; altta Kopya / Baskı / Renk /
+  Kâğıt değerlerini değiştirip "Uygula"ya basın. "Otomatik" seçilirse
+  renk ve kâğıt dosyadan bulunur.
 
-KOMUT SATIRI SÜRÜMÜ (hızlı toplu sayım)
-----------------------------------------
-   python sayac.py "C:\dosyalarin\klasoru"             (tek yüz, 1 kopya)
-   python sayac.py "C:\dosyalarin\klasoru" --cift      (çift yüz)
-   python sayac.py "C:\dosyalarin\klasoru" --kopya 3   (3 kopya)
+4. KASA
+-------
+- Alttaki "Baskı" satırı yazıcıya gidecek işi seçenek seçenek söyler
+  (ör. "A4 · renkli · tek yüz — 4 yüz").
+- "Seçili" satırı tabloda seçtiğiniz işlerin toplamını söyler: dosya,
+  yüz, yaprak ve tutar. Müşterinin işlerini seçin, tutarı oradan okuyun.
+- Tutar kasada barkod okutularak, elle alınır.
 
-FİYATLAR
---------
-fotokopi-sayac klasöründeki "fiyatlar.json" dosyasını Not Defteri ile açın.
-  tek_yuz        : siyah-beyaz, tek yüz — YÜZ başına fiyat
-  cift_yuz       : siyah-beyaz, çift yüz — YAPRAK başına fiyat
-  tek_yuz_renkli : renkli, tek yüz — YÜZ başına fiyat
-  cift_yuz_renkli: renkli, çift yüz — YAPRAK başına fiyat
-  dosya_tamami_renkli: "true" ise "Renkli" seçilen dosyanın TÜM yüzleri renkli
-                       fiyattan sayılır. "false" (varsayılan) ise yalnızca
-                       gerçekten renkli sayfalar renkli, kalanlar siyah-beyaz.
+5. YAZDIRMA
+-----------
+- Alttaki listeden yazıcıyı seçin ve "Yazdır"a basın. Önce bir özet ve
+  onay penceresi çıkar; okuyup onaylayın.
+- Renkli iş siyah-beyaz yazıcıya gidecekse program ayrıca sorar.
+- Basılan satır "BASILDI" olur (yeşil). Aynı dosyayı yeniden basmak
+  isterseniz program "Daha önce basıldı" diye sorar.
+- Yazdırma sürerken pencereyi kapatırsanız program sorar; kapatırsanız
+  gönderilmemiş dosyalar basılmaz.
+- Word ve PowerPoint dosyaları önce PDF'e çevrilir (Microsoft Office ya
+  da LibreOffice gerekir); baskı hep PDF'ten yapılır.
 
-Örnek: 22 sayfa çift yüz = 11 yaprak. Yaprak fiyatı iki yüze eşit
-paylaştırılır; tek yüzü renkli, diğer yüzü siyah-beyaz bir yaprakta her
-yüz kendi fiyatını öder. Son yaprağın boş kalan yüzü ücretlendirilmez.
+6. RENK KURALI
+--------------
+- Yalnız gerçekten renkli sayfalar renkli fiyattan sayılır; çift yüzde
+  her yüz kendi fiyatını öder.
+- Renkli alanı sayfanın %0,5'inden az olan sayfa (ör. kırmızı bir sayfa
+  numarası, bir iki renkli harf) siyah-beyaz sayılır.
+- "Renkli" seçilmiş ama dosyada renkli sayfa yoksa program uyarır.
 
-Nokta kullanın (5.00 gibi), virgül değil. Değişiklikten sonra pencerede
-"Fiyatları Yenile" düğmesine basın ya da programı yeniden açın.
-Fiyat dosyası bozuk/eksikse program uyarı gösterir (artık sessiz kalmaz).
+7. SATIR RENKLERİ
+-----------------
+- Kırmızı : dosya sayılamadı (nedeni "Not" sütununda)
+- Turuncu : sayfa sayısı TAHMİNİ (ör. Word dosyası çevrilemedi)
+- Sarı    : fiyatı etkileyebilecek bir uyarı var ("Not" sütununda)
+- Yeşil   : basıldı
+- Gri     : desteklenmeyen dosya türü
 
-ÖNEMLİ NOTLAR
+8. FİYAT DEĞİŞTİRME
+-------------------
+"Ayarlar" → "Fiyatlar" sekmesinde fiyatları değiştirip "Kaydet"e basın.
+Dosyayı elle açmaya gerek yok. Tek yüz fiyatı YÜZ başına, çift yüz fiyatı
+YAPRAK başınadır; A3 tutarı A4 tutarının "A3 çarpanı" katıdır.
+
+9. CSV KAYDET
 -------------
-- PDF ve resimler (jpg, png, tif) tam sayılır; çok sayfalı TIFF'lerde
-  gerçek sayfa sayısı kullanılır.
-- PowerPoint: .pptx slayt sayısı dosyanın içinden okunur; .ppt için
-  LibreOffice gerekir.
-- Word dosyaları: Microsoft Word / LibreOffice yoksa sayfa sayısı dosya
-  içi bilgiden okunur ve TAHMİNİ işaretlenir (tabloda turuncu).
-  Word dosyalarında renk kontrolü yapılamaz; siyah-beyaz sayılır ve bu
-  durum "Not" sütununda UYARI olarak görünür (tabloda sarı).
-- PDF'te bir sayfanın renk kontrolü yapılamazsa o sayfa siyah-beyaz
-  sayılır; hangi sayfalar olduğu "Not" sütununda yazar.
-- Sayılamayan dosyalar kırmızı görünür, nedeni "Not" sütununda yazar;
-  program asla çökmez.
-- CSV yazılamazsa (dosya Excel'de açıksa) program uyarı verir.
-- Sonuç "sayac_sonuc.csv" dosyasına kaydedilir; Excel'de Türkçe karakterler
-  bozulmadan açılır.
+"CSV Kaydet" listeyi Excel'de açılabilen bir dosyaya kaydeder.
+
+10. SİLME
+---------
+- "Seçileni Sil" ya da "Listeyi Temizle" satırları tablodan kaldırır.
+- Siteden gelmiş ve henüz basılmamış bir işi silerseniz program önce
+  sorar. Dosyası 7 gün "silinenler" klasöründe durur ("Silinenler"
+  düğmesi bu klasörü açar). Yanlışlıkla silinen dosyayı oradan alıp
+  "Dosya Ekle" ile yeniden ekleyebilirsiniz.

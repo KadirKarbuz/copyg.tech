@@ -4,25 +4,24 @@ Bu dosya, VPS'te yapılanların kaydıdır. Kaynak: VPS'teki Claude oturumunun
 2026-11-15/16 tarihli kurulum raporu. Bu bilgisayardan VPS görülemez; aşağıdaki
 her şey o rapora dayanır.
 
-Son güncelleme: 2026-11-19
+Son güncelleme: 2026-11-22
 
 ## Durum
 
-- **https://copyg.tech çalışıyor.** Kurulum raporundaki doğrulama listesinin
-  tamamı geçti.
-- **Çalışan kod 2026-11-16b sürümü** (2026-11-17'de yüklendi, özet
-  `99c5297e…` tuttu, 50/50 test geçti). Önceki sürüm 2026-11-16
-  (`VPS_GUNCELLEME_2026-11-16.txt` ile yüklenmişti).
-- **Sürüm 4 (çok dükkan) YAYINDA — 2026-11-17 15:38 UTC.** Caddy
-  127.0.0.1:8766'ya (`copyg-v4.service`, `/opt/copyg/v4`) gidiyor.
-  Eski `copyg.service` (16b, 8765) durduruldu, silinmedi; geri dönüş için
-  hazır (aşağıda). Değişmeyen dosyalar (`uygulama.js`, `stil.css`, `__init__.py`)
-  ilk kurulumdaki haliyle duruyor.
-- **Dükkan programı henüz bağlanmadı.** Anahtar programın `ayarlar.json`
-  dosyasına yazılınca bekleyen işler çekilip sunucudan silinecek.
-- **Gizli anahtar bu dosyaya bilerek yazılmadı.** VPS'te
-  `/opt/copyg/sunucu/ayarlar.json` içindedir. Dükkan programının
-  `ayarlar.json` dosyasına adres (`https://copyg.tech`) ile birlikte yazılacak.
+- **https://copyg.tech çalışıyor; sürüm 4 (çok dükkân) yayında** —
+  2026-11-17 15:38 UTC'den beri. Caddy 127.0.0.1:8766'ya (`copyg-v4.service`,
+  `/opt/copyg/v4/sunucu`) gidiyor. Kaynak bu depodaki `sunucu/`; canlıya
+  kurulum depodaki `main`'den yapılır (aşağıda "Depodan canlıya kurulum").
+- **Eski `copyg.service` (sürüm 3, port 8765) durduruldu**, silinmedi;
+  geri dönüş için hazır (aşağıda).
+- **Dükkân programı e-posta/şifreyle giriş yapar** (`POST /api/program/giris`)
+  ve cihaza özel bir anahtar alır; anahtar programın `ayarlar.json`una
+  kendiliğinden yazılır, şifre kaydedilmez. Elle anahtar yazmak gerekmez.
+- **Depoda canlıdakinden yeni kod var (2026-11-22):** Faz 1, Faz 2 ve D1–D13
+  sunucu değişiklikleri `main`'e girdikçe "Depodan canlıya kurulum"
+  adımlarıyla yüklenmeli. VPS bakım görevlerinin (`gorevler/V*.md`) sonucu
+  VPS ajanının kendi raporundadır.
+- **Gizli değerler bu dosyaya bilerek yazılmaz.**
 
 ## Sunucu
 
