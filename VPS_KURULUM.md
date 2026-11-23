@@ -457,3 +457,7 @@ gibi müşteri dosyası içerebilirler; iş bitince silinmeli.
   altındaki veri içeren 3 eski yedek ve sürüm 3 müşteri verisi silindi.
   Gece yedeği: `copyg-yedek.timer` 01:30 UTC, 7 gün. 2 GB `/swapfile`,
   swappiness 10. Traefik konteyneri `restart=no`. Yeniden başlatma yapılmadı.
+- 2026-11-23 19:02 UTC — VPS'teki Claude — `main` `00904c1` canlıya kuruldu
+  (Faz 1, Faz 2, D1–D13). 141 sunucu testi geçti. Yedek: veritabanı
+  `copyg-20261123-1902.db`, kod `/root/copyg-v4-kod-once-2026-11-23-1902.tgz`.
+  Denetimler geçti; ayrıntı `gorevler/RAPOR_KURULUM.md`.
