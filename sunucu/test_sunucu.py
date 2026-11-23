@@ -86,6 +86,7 @@ class SunucuTestTemeli(unittest.TestCase):
         self.sunucu._temizlik_dur = False
         self.sunucu.shutdown()
         self.sunucu.server_close()
+        self.depo.kapat()  # Windows açık veritabanı dosyasını silmez
         self.gecici.cleanup()
 
     # -- istek yardımcıları ---------------------------------------------
@@ -505,6 +506,7 @@ class DepoTestleri(unittest.TestCase):
                                 saat=lambda: self.an[0])
 
     def tearDown(self):
+        self.depo.kapat()
         self.gecici.cleanup()
 
     def test_24_saat_sonra_silinir(self):
@@ -527,6 +529,7 @@ class DepoTestleri(unittest.TestCase):
         yeni = sunucu.Depo(self.ayarlar, kok=Path(self.gecici.name),
                            saat=lambda: self.an[0])
         self.assertIn(kayit["id"], yeni.isler)
+        yeni.kapat()
 
 
 class DegerlendirmeTestleri(unittest.TestCase):

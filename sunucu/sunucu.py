@@ -495,6 +495,12 @@ class Depo:
             self._yap("UPDATE dukkan SET anahtar_ozet=NULL")
         self._eski_veriyi_aktar()
 
+    def kapat(self):
+        """Veritabanı bağlantısını kapatır. Windows açık dosyayı silmeye izin
+        vermez; testler geçici klasörü silmeden önce bunu çağırır."""
+        with self.kilit:
+            self.db.close()
+
     # -- zaman / tarih --------------------------------------------------
 
     def simdi(self):

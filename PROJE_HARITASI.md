@@ -55,8 +55,13 @@ Tek güncel liste; aşağıdaki maddeler eski durum notlarının yerine geçer.
   HATA'yı silmez (D4), LibreOffice geçici klasörü (D5), yazdırma sürerken
   kapatma sorusu (D6), panelde A3 çarpanı (D7), "foto" gizli (D8), resimli
   adımlar (D9), elle eklenen işe E-numarası (D10), `hata.log` (D11),
-  kullanım notları (D12), belge tutarlılığı (D13). Bekleyen: VPS listesi
-  (V1–V6, VPS ajanı), canlıya kurulum, paket ve dükkân denemesi (P1–P5).
+  kullanım notları (D12), belge tutarlılığı (D13); `main`'de (PR #4).
+  **VPS listesi (V1–V6) bitti** (2026-11-22, `gorevler/RAPOR_VPS.md`): eski
+  anahtar ve varsayılan dükkân kapandı, deneme hesapları ve eski müşteri
+  verisi silindi, gece yedeği (01:30 UTC, 7 gün), 2 GB takas. Bekleyen:
+  canlıya kurulum, kullanıcı işleri (yönetici girişi denemesi, Hostinger
+  yedeği, UptimeRobot, yeniden başlatma saati), paket ve dükkân denemesi
+  (P1–P5).
 - **Testler (2026-11-22): 343, hepsi geçiyor** (test_hesap 86, test_yazdir
   21, test_baglanti 27, test_ayarlar 34, test_dukkan 34, sunucu.test_sunucu
   53, sunucu.test_dukkan 88; JS testleri için `COPYG_NODE`). Program sanal
@@ -512,6 +517,7 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-11-22 — Claude — **Windows'ta testler: açık veritabanı.** Windows'ta 133 sunucu testi geçici klasör silinirken "dosya kullanımda" (WinError 32) hatası veriyordu; testler veritabanını kapatmıyordu. `Depo.kapat()` eklendi; testler klasörü silmeden önce çağırır (`sunucu/sunucu.py`, `sunucu/test_sunucu.py`, `sunucu/test_dukkan.py`, `test_baglanti.py`). Linux'ta Windows kuralı (açık dosyalı klasör silinmez) taklit edilerek 343 testin geçtiği doğrulandı.
 - 2026-11-22 — Claude — **D-listesi kapandı: durum, test sayısı (343), plan işaretleri** (`PROJE_HARITASI.md`, `PLAN.md`).
 - 2026-11-22 — Claude — **D13: belge tutarlılığı.** `PROJE_HARITASI.md`: dosya tablosu (`VPS_PROMPT.txt` depoda yok, `gereksinimler-test.txt`, `belgeler/`), "Yükleme sunucusu nasıl çalışır" sürüm 4'e göre yeniden yazıldı, test komutu; `PLAN.md` açık soruların cevapları (1, 4, 5, 7); `VPS_KURULUM.md` "Durum" bugüne göre; yeni `belgeler/BENIOKU.md` (hangi PDF eski) ve `gereksinimler-test.txt`. Ayrıca 22 Kasım kararı: kod listesini (D1–D13) DeepSeek değil Claude yaptı (`gorevler/BENIOKU.md`, `gorevler/DEEPSEEK.md`).
 - 2026-11-22 — Claude — **D12: `KULLANIM.txt` ve `KURULUM_NOTU.txt` yeniden yazıldı.** Eski akış (anahtarı elle yazma, fiyatı Not Defteri ile değiştirme) ve kişisel masaüstü yolu kalktı; giriş, Ayarlar sekmeleri, iş alan bilgisayar, QR, E-sıra numarası, seçili toplam, renk kuralı (%0,5), kapatma sorusu, silinenler, `hata.log` anlatıldı (kodla karşılaştırıldı).
@@ -526,6 +532,7 @@ Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 - 2026-11-22 — Claude — **D3: eski yerel iş kayıtları budanır.** `YerelKayit.eskileri_buda` basılmış (ya da silinenlere taşınmış) ve sunucudan silinmiş, 30 günden eski kayıtları ve klasörlerini siler; program açılışında çalışır (`yerel_kayit.py`, `sayac_gui.py`). Test: `test_baglanti.YerelBudamaTestleri`.
 - 2026-11-22 — Claude — **D2: seçili işlerin toplamı.** `sayac.secili_toplam` (sayılmamış, HATA, desteklenmiyor ve basılamaz satırlar katılmaz; kuruşa yuvarlanır); programın alt şeridinde "Seçili: N dosya — yüz, yaprak — TL" satırı; genel Fiyat toplamına basılamaz satırlar girmez (`sayac.py`, `sayac_gui.py`). Testler: `test_hesap.SeciliToplamTestleri` (4).
 - 2026-11-22 — Claude — **D1: ZIP içindekiler ayrı sayılır; eski yükleme yolu kapanır.** Parça sınırı (`istek_basina_dosya_limiti`) yüklenen parçaları, `zip_icerik_limiti` çıkan yazdırılabilir dosyaları sayar; `ana_sayfa_varsayilan_dukkan` false iken `POST /api/yukle` 404 (`sunucu/sunucu.py`). Testler: `sunucu/test_sunucu` (3), `sunucu/test_dukkan` (1).
+- 2026-11-22 — VPS'teki Claude — **V1–V6 sunucu bakımı yapıldı** (`gorevler/RAPOR_VPS.md`, `VPS_KURULUM.md` Kayıt). Eski anahtar/varsayılan dükkân kapandı, deneme hesapları ve eski müşteri verisi silindi, gece yedeği, takas alanı, Traefik açılışta kalkmıyor. Kod değişmedi.
 - 2026-11-21 — Claude — **C9: yönetici girişine iki adımlı doğrulama.** `sunucu/sunucu.py`: TOTP (RFC 6238, yalnız standart kütüphane: `totp_kodu`, `totp_adimi_bul`, `totp_gizli_uret`), `yonetici` tablosuna `totp_gizli`/`totp_son_adim` (eski veritabanına açılışta eklenir), girişte kod denetimi (kod yoksa 401 `kod_gerekli`, yanlışsa hatalı giriş sayılır, aynı kod iki kez geçmez), `sunucu.py yonetici-2fa <eposta> [--kapat]` (uç birimde QR, kod onaylanmadan kaydetmez). `site/giris.html` + `hesap.js` kod alanı; `diller.js` 4 anahtar × 5 dil. Testler: `TotpTestleri` (RFC örnekleri, pencere, QR çizimi), `YoneticiIkiAdimTestleri` (11); Chromium'da giriş denendi. `VPS_KURULUM.md` güncellendi.
 - 2026-11-21 — Claude — **C8: dükkân şifresi sıfırlama komutu.** `sunucu.py dukkan-sifre <eposta>` (yeni şifre iki kez, en az 10 karakter); `Depo.dukkan_sifre_degistir` dükkânın açık oturumlarını kapatır, cihaz anahtarlarına dokunmaz (`sunucu/sunucu.py`). Testler: `sunucu/test_dukkan.DukkanSifreTestleri` (5). `VPS_KURULUM.md` → "Bakım komutları".
 - 2026-11-21 — Claude — **C7: "Gönder" taramayı beklemez.** `sunucu/site/fiyat.js`: `gonderimBilgisi` (taraması süren dosyada yarım renk listesi gitmez; siyah-beyazda sayfa sayısı gider, renklide tahmin yok) ve `gonderDugmesi`; `uygulama.js` bunları kullanır, kart ve toplam sayfa sayısı belli olunca güncellenir; `taraniyor_kisa` anahtarı kalktı (`diller.js`). Ayrıca canlı hata giderildi: pdf.js 6'da `PDFDocumentProxy.destroy()` yok; PDF kartı × ile kaldırılamıyor, "Yeni dosya gönder" çalışmıyordu → `loadingTask.destroy()`. Testler: `sunucu/test_dukkan` (düğme, gönderim bilgisi, pdf.js kapatma); Chromium'da 400 sayfalık PDF ile denendi. `VPS_KURULUM.md` güncellendi.
