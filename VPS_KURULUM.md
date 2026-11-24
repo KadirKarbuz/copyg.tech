@@ -461,3 +461,7 @@ gibi müşteri dosyası içerebilirler; iş bitince silinmeli.
   (Faz 1, Faz 2, D1–D13). 141 sunucu testi geçti. Yedek: veritabanı
   `copyg-20261123-1902.db`, kod `/root/copyg-v4-kod-once-2026-11-23-1902.tgz`.
   Denetimler geçti; ayrıntı `gorevler/RAPOR_KURULUM.md`.
+- 2026-11-24 22:49 UTC — VPS'teki Claude — `main` `bfc4043` (PR #8) canlıya
+  kuruldu. 143 sunucu testi geçti. Yedek: veritabanı `copyg-20261124-2249.db`,
+  kod `/root/copyg-v4-kod-once-2026-11-24-2249.tgz`. `/api/saglik` tamam;
+  `/`, `/giris`, `/kayit` 200; traceback 0; canlı kod depoyla aynı.
