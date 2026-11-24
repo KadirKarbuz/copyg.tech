@@ -419,6 +419,49 @@ Sürüm 3 dükkanda oturmadan başlanmaz:
 Plandan çıkarılanlar: WhatsApp ile dosya alma (yerini yükleme sayfası aldı) ve
 fiyat kataloğu (fiyat kasada alınıyor).
 
+## 1.0 sonrası: yapay zekâ ile dosya işleri (OpenAI)
+
+Karar (kullanıcı, 2026-11-24): dosyalarla ilgili dört iş yapay zekâyla
+yapılacak; sağlayıcı **OpenAI API**. Sürüm 1.0 (P1–P5) bitmeden başlanmaz.
+
+**Neden sunucuda yerel model yok:** VPS'te boş bellek ~620–730 MB (Minecraft
+ile paylaşılıyor), ekran kartı yok. Küçük yerel modeller yavaş, Türkçesi
+zayıf; bellek dolarsa işletim sistemi copyg'yi kapatabilir. Model OpenAI'nin
+sunucusunda çalışır; copyg yalnız istek gönderir, yanıtı alır.
+
+**Görevler (bu sırayla):**
+
+| Kod | İş | Nerede | Ne gönderilir |
+|---|---|---|---|
+| Y1 | Yapay zekâ katmanı: tek ve ince bir bağlantı modülü (sağlayıcı değişirse yalnız o değişir), anahtar okuma, zaman aşımı, hata ve maliyet kaydı, aç/kapa ayarı | Program + sunucu | — |
+| Y2 | Baskı öncesi kontrol: bulanık/eğri tarama, kenarda kesilecek yazı, boş sayfa, yanlış yön için uyarı (Not sütunu) | Dükkân programı, sayım sırasında | Sayfaların küçük resimleri |
+| Y3 | Ayar önerisi: belge türüne göre (ödev, sunum, kimlik, fotoğraf) yüz, kâğıt, renk, sayfa düzeni önerisi | Müşteri sayfası, göndermeden önce | Tarayıcının çizdiği ilk birkaç sayfanın küçük resmi |
+| Y4 | Müşteriye dosya yardımı: dosya hakkında kısa soru-yanıt | Müşteri sayfası | Dosyanın bilgileri (sayfa, renk, ayar); içerik yalnız izinle |
+| Y5 | Ek hizmet: çeviri, yazım düzeltme, özet (dükkânın ücretli hizmeti) | Dükkân programı, "Çevir / Düzelt" düğmesi | Belgenin tamamı, yalnız müşteri isterse |
+
+**Gizlilik kuralları (hepsi için):**
+
+- Müşteri sayfasında açık onay kutusu ("Dosyam yapay zekâ ile kontrol
+  edilsin"); işaretlenmezse dosya hiçbir yere gitmez.
+- Kontrol ve öneri için belgenin tamamı değil, yalnız küçük sayfa resimleri.
+- Gönderilen hiçbir şey copyg'de saklanmaz; OpenAI'nin API veri saklama
+  koşulları kurulumdan önce okunur ve dükkân sahiplerine açıkça yazılır.
+- API anahtarı depoya girmez; sunucuda ve programda gizli ayar olarak durur.
+
+**Gerekenler ve açık kararlar:**
+
+- `platform.openai.com` üzerinde API hesabı ve anahtar (ChatGPT aboneliği
+  API için geçmez; faturalama ayrı, kullanım başına).
+- Model seçimi uygulama başlarken OpenAI'nin güncel model ve fiyat
+  sayfasından yapılır: görsel okuyabilen bir model gerekir. Zor işlerde
+  (Y5) güçlü model; basit işlerde (Y2, Y3) gerçek dosyalarda kalitesi
+  ölçülüp tutarsa daha ucuz model.
+- Maliyet aylık aboneliğe mi dahil, Y5 ayrı mı ücretlendirilir: kullanıcı
+  karar verecek.
+- Her iş başlamadan önce kartı `gorevler/` altına yazılır; önce test kuralı
+  geçerli (yapay zekâ yanıtları testlerde sahte yanıtla denenir, gerçek
+  istek atılmaz).
+
 ## Açık sorular
 
 1. **Bir kısmı renkli olan dosyada kasada nasıl fiyat alınıyor?** Yalnızca
