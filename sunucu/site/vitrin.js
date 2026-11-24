@@ -23,6 +23,19 @@
     setTimeout(() => belirenler.forEach((el) => el.classList.add("v-gorundu")), 4000);
   }
 
+  // -- kartlarda imleci izleyen hafif ışık (yalnız fare, az hareket değilse) -
+  const fare = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  if (fare && !azHareket) {
+    document.querySelectorAll(".v-ozellik, .v-son").forEach((el) => {
+      el.classList.add("v-isik");
+      el.addEventListener("pointermove", (o) => {
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--mx", (o.clientX - r.left) + "px");
+        el.style.setProperty("--my", (o.clientY - r.top) + "px");
+      }, { passive: true });
+    });
+  }
+
   // -- bildiri: kelimeler okuma sırasıyla griden beyaza dolar ---------------
   const bildiri = document.querySelector("[data-dolan]");
   let kelimeler = [];

@@ -365,6 +365,44 @@ body.vitrin a:focus-visible, body.vitrin select:focus-visible {
 @keyframes v-yuksel { from { opacity: 0; transform: translateY(24px); } }
 @keyframes v-yuksel-satir { from { transform: translateY(110%); } }
 
+/* -- sinematik dokunuşlar (az ve sessiz) ------------------------------------
+   1) Başlık satırları bulanıktan netleşir.
+   2) Koyu yüzeylerde ince film greni + üstten yumuşak ışık.
+   3) Kartlarda imleci izleyen hafif ışık (yalnız fare; JS --mx/--my verir).
+   Gren SVG'si data: adresi (CSP img-src izinli); dış kaynak yok. */
+.v-satir > .v-giris { animation-name: v-yuksel-satir, v-netles; }
+@keyframes v-netles { from { filter: blur(8px); } }
+
+.v-koyu-bolum, .v-son { position: relative; isolation: isolate; }
+.v-koyu-bolum::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(60% 50% at 50% 0%, rgba(255, 255, 255, .07), transparent 70%);
+}
+.v-koyu-bolum::after, .v-son::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  border-radius: inherit; opacity: .09; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+.v-isik { position: relative; overflow: hidden; }
+.v-isik > * { position: relative; }
+.v-isik::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%),
+              rgba(27, 79, 216, .08), transparent 65%);
+  transition: opacity .4s var(--v-yumusak);
+}
+.v-son.v-isik::before {
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%),
+              rgba(255, 255, 255, .08), transparent 65%);
+}
+.v-isik:hover::before { opacity: 1; }
+.v-ozellik { transition: transform .5s var(--v-yumusak), box-shadow .5s var(--v-yumusak); }
+@media (hover: hover) {
+  .v-ozellik:hover { transform: translateY(-3px); box-shadow: 0 14px 36px -18px rgba(0, 0, 0, .22); }
+}
+
 /* Kaydırınca belirme: yalnız JS çalışıyorsa gizlenir (JS yoksa hep görünür). */
 .v-js .v-belir {
   opacity: 0; transform: translateY(28px);
@@ -382,6 +420,9 @@ body.vitrin a:focus-visible, body.vitrin select:focus-visible {
   .v-ucan-dosya { opacity: 0; }
   .v-js .v-belir { opacity: 1; transform: none; transition: none; }
   .v-bildiri .v-kelime { transition: none; }
+  .v-satir > .v-giris { animation: none; }
+  .v-isik::before { display: none; }
+  .v-ozellik, .v-ozellik:hover { transition: none; transform: none; }
 }
 
 /* -- dar ekranlar ---------------------------------------------------------- */
