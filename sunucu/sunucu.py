@@ -1552,6 +1552,8 @@ STATIK = {
     "/program": ("program.html", HTML),
     "/program.js": ("program.js", JS),
     "/stil.css": ("stil.css", "text/css; charset=utf-8"),
+    "/vitrin.css": ("vitrin.css", "text/css; charset=utf-8"),
+    "/vitrin.js": ("vitrin.js", JS),
     "/uygulama.js": ("uygulama.js", JS),
     "/fiyat.js": ("fiyat.js", JS),
     "/ortak.js": ("ortak.js", JS),

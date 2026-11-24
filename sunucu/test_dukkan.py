@@ -1348,6 +1348,26 @@ class SiteTestleri(DukkanTemeli):
         # ortak.js data-i18n öğesinin içini siler: <li>'de olursa çizim gider.
         self.assertNotRegex(blok, r"<li[^>]*data-i18n")
 
+    def test_vitrin_sayfalari(self):
+        """Tanıtım ve program sayfaları: yalnız kendi dosyaları (CSP 'self'),
+        satır içi stil/betik yok, program.js'in öğeleri yerinde."""
+        for yol in ("/vitrin.css", "/vitrin.js"):
+            self.assertEqual(self.istek(yol)[0], 200, yol)
+        for ad in ("tanitim.html", "program.html"):
+            sayfa = (SITE / ad).read_text(encoding="utf-8")
+            with self.subTest(sayfa=ad):
+                self.assertNotRegex(sayfa, r'(src|href)="(https?:)?//')
+                self.assertNotRegex(sayfa, r"\sstyle=")
+                self.assertNotRegex(sayfa, r"<style|<script>")
+                self.assertIn('href="/vitrin.css"', sayfa)
+        program = (SITE / "program.html").read_text(encoding="utf-8")
+        for kimlik in ("yakinda", "paket", "p-surum", "p-tarih", "p-boyut",
+                       "p-sha", "p-indir"):
+            self.assertIn(f'id="{kimlik}"', program)
+        css = (SITE / "vitrin.css").read_text(encoding="utf-8")
+        self.assertIn("prefers-reduced-motion", css)
+        self.assertNotRegex(css, r"url\((\"|')?(https?:)?//")
+
     def test_eski_yukleme_yolu_kapanir(self):
         """D1: varsayılan dükkân kapalıyken kodsuz /api/yukle de kapalı."""
         self.depo.ayarlar["ana_sayfa_varsayilan_dukkan"] = False

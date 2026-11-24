@@ -3,41 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f3ef">
+  <meta name="theme-color" content="#e9e8e3">
   <title>Programı indir</title>
   <link rel="icon" href="/simge.svg">
   <link rel="stylesheet" href="/stil.css">
+  <link rel="stylesheet" href="/vitrin.css">
 </head>
-<body data-baslik="program_baslik">
-  <header class="ust">
-    <a class="marka" href="/program"><img src="/simge.svg" alt=""><div class="marka-yazi"><h1>copyg</h1><small data-i18n="program_baslik"></small></div></a>
-    <label class="dil-kutu"><span class="gorsel-gizli" data-i18n="dil_sec"></span><select id="dil" aria-label="Dil"></select></label>
+<body class="vitrin" data-baslik="program_baslik">
+  <header class="v-ust">
+    <a class="v-marka" href="/"><img src="/simge.svg" alt=""><span>copyg</span></a>
+    <nav class="v-menu" aria-label="copyg">
+      <a href="/" data-i18n="v_tanitim"></a>
+      <a href="#kurulum" data-i18n="v_kurulum"></a>
+      <a href="#gerekenler" data-i18n="v_gerek_b"></a>
+    </nav>
+    <div class="v-sag">
+      <label class="dil-kutu"><span class="gorsel-gizli" data-i18n="dil_sec"></span><select id="dil" aria-label="Dil"></select></label>
+      <a class="v-bag v-gizle-dar" href="/giris" data-i18n="giris_yap"></a>
+      <a class="v-hap v-koyu" href="/kayit"><span data-i18n="kayit_ol"></span><i class="v-ok" aria-hidden="true">↗</i></a>
+    </div>
   </header>
+
   <main>
-    <section class="kart">
-      <h2 data-i18n="program_baslik"></h2>
-      <p class="soluk" data-i18n="program_aciklama"></p>
-      <p id="yakinda" class="bilgi" data-i18n="program_yakinda" hidden></p>
-      <div id="paket" hidden>
-        <table class="tablo"><tbody>
-          <tr><td data-i18n="surum"></td><td id="p-surum"></td></tr>
-          <tr><td data-i18n="tarih"></td><td id="p-tarih"></td></tr>
-          <tr><td data-i18n="boyut"></td><td id="p-boyut"></td></tr>
-        </tbody></table>
-        <p class="soluk">SHA-256</p>
-        <p class="ozet-kod" id="p-sha"></p>
-        <a id="p-indir" class="dugme buyuk tam" href="/program/indir" data-i18n="indir"></a>
+    <section class="v-kahraman v-program">
+      <div class="v-kahraman-yazi">
+        <p class="v-etiket v-giris v-g1"><i class="v-nokta" aria-hidden="true"></i><span data-i18n="v_p_etiket"></span></p>
+        <h2 class="v-baslik">
+          <span class="v-satir"><span class="v-giris v-g2" data-i18n="v_p_h1a"></span></span>
+          <span class="v-satir v-soluk-satir"><span class="v-giris v-g3" data-i18n="v_p_h1b"></span></span>
+        </h2>
+        <p class="v-alt v-giris v-g4" data-i18n="program_aciklama"></p>
+      </div>
+
+      <div class="v-indir-kart v-giris v-g4">
+        <p class="v-mini-etiket" data-i18n="program_baslik"></p>
+        <p id="yakinda" class="v-yakinda" data-i18n="program_yakinda" hidden></p>
+        <div id="paket" hidden>
+          <dl class="v-paket">
+            <div><dt data-i18n="surum"></dt><dd id="p-surum"></dd></div>
+            <div><dt data-i18n="tarih"></dt><dd id="p-tarih"></dd></div>
+            <div><dt data-i18n="boyut"></dt><dd id="p-boyut"></dd></div>
+          </dl>
+          <p class="v-mini">SHA-256</p>
+          <p class="v-ozet" id="p-sha"></p>
+          <a id="p-indir" class="v-hap v-acik v-buyuk v-tam" href="/program/indir"><span data-i18n="indir"></span><i class="v-ok" aria-hidden="true">↓</i></a>
+        </div>
       </div>
     </section>
-    <section class="kart">
-      <h2 data-i18n="windows_uyari_baslik"></h2>
-      <p data-i18n="windows_uyari"></p>
-      <p class="soluk" data-i18n="program_giris_not"></p>
+
+    <div class="v-serit" aria-hidden="true">
+      <span>WINDOWS 10 · 11</span>
+      <span class="v-serit-orta"><i class="v-daire">↓</i><span data-i18n="v_serit2"></span></span>
+      <span class="v-soluk-yazi" data-i18n="v_serit3"></span>
+    </div>
+
+    <section class="v-koyu-bolum" id="kurulum">
+      <div class="v-panel">
+        <div class="v-panel-bas">
+          <p class="v-mini-etiket">01 — 03</p>
+          <h3 data-i18n="v_kurulum"></h3>
+        </div>
+        <ol class="v-adimlar">
+          <li class="v-adim v-belir"><span class="v-no">01</span><h4 data-i18n="v_k1_b"></h4><p data-i18n="v_k1"></p></li>
+          <li class="v-adim v-belir"><span class="v-no">02</span><h4 data-i18n="windows_uyari_baslik"></h4><p data-i18n="windows_uyari"></p></li>
+          <li class="v-adim v-belir"><span class="v-no">03</span><h4 data-i18n="v_k3_b"></h4><p data-i18n="program_giris_not"></p></li>
+        </ol>
+      </div>
     </section>
-    <p class="alt-not"><a href="/kayit" data-i18n="hesap_yok"></a></p>
+
+    <section class="v-acik-bolum" id="gerekenler">
+      <div class="v-bolum-bas v-belir">
+        <p class="v-mini-etiket">[ copyg ]</p>
+        <h3 data-i18n="v_gerek_b"></h3>
+      </div>
+      <ul class="v-gerekler">
+        <li class="v-belir"><span class="v-no">A</span><span data-i18n="v_g1"></span></li>
+        <li class="v-belir"><span class="v-no">B</span><span data-i18n="v_g2"></span></li>
+        <li class="v-belir"><span class="v-no">C</span><span data-i18n="v_g3"></span></li>
+        <li class="v-belir"><span class="v-no">D</span><span data-i18n="v_g4"></span></li>
+      </ul>
+    </section>
+
+    <section class="v-son v-belir">
+      <h3 data-i18n="v_son_b"></h3>
+      <p data-i18n="v_son"></p>
+      <div class="v-eylem">
+        <a class="v-hap v-acik v-buyuk" href="/kayit"><span data-i18n="kayit_ol"></span><i class="v-ok" aria-hidden="true">↗</i></a>
+        <a class="v-bag v-bag-acik" href="/giris" data-i18n="giris_yap"></a>
+      </div>
+    </section>
   </main>
+
+  <footer class="v-alt-bilgi">
+    <p data-i18n="tanitim_musteri"></p>
+    <nav aria-label="copyg"><a href="/" data-i18n="v_tanitim"></a><a href="/giris" data-i18n="giris_yap"></a><a href="/kayit" data-i18n="kayit_ol"></a></nav>
+  </footer>
+
   <script src="/diller.js"></script>
   <script src="/ortak.js"></script>
+  <script src="/vitrin.js"></script>
   <script src="/program.js"></script>
 </body>
 </html>
