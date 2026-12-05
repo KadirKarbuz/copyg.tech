@@ -1,9 +1,10 @@
-# Program testleri için Python paketleri (sunucu testleri ek paket istemez).
+# Program testleri ve paket derlemesi için Python paketleri (sunucu testleri ek paket istemez).
 # Kurulum: python -m pip install -r gereksinimler-test.txt
 # pywin32 yalnız Windows'ta; Linux'ta ayrıca: apt-get install python3-tk
-# Sürümler: 2026-11-22'de bütün testlerin geçtiği ortam (Python 3.12).
-olefile==0.47
-pillow==10.2.0
-pypdf==7.1.1
-pypdfium2==5.15.2
+# En düşük sürümler: 2026-11-22'de bütün testlerin geçtiği ortam (Python 3.12).
+# Tam sürüm sabitlenmez: Windows'taki Python 3.13 için daha yeni paket gerekebilir.
+olefile>=0.47
+pillow>=10.2
+pypdf>=7.1
+pypdfium2>=5.15
 pywin32; sys_platform == "win32"
