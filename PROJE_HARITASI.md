@@ -197,6 +197,7 @@ hedef: Windows. Dükkan, makine ve müşteri bilgileri ile teknik kararlar
 | `PROJE_HARITASI.md` | Bu dosya: özet, şu anki durum, günlük |
 | `VPS_KURULUM.md` | VPS'te (copyg.tech) ne kurulduğu, oradaki ayarlar ve açık sorunlar |
 | `VPS_PROMPT.txt` | Depoda yok (bilerek dışarıda; `.gitignore`). Eski VPS kurulum promptuydu |
+| `araclar/paket_yap.ps1` | Windows'ta program paketini tek komutla derler: test → EXE → klasör (EXE, fiyatlar.json, notlar, SumatraPDF) → ZIP + SHA-256; yalnız temiz `main`'den |
 | `gereksinimler-test.txt` | Program testleri için Python paketleri ve sürümleri (`pip install -r`) |
 | `belgeler/` | Eski tarihli PDF raporlar; hangisinin eski olduğu `belgeler/BENIOKU.md`'de |
 | `gorevler/` | Düzeltme planı (1.0'a kadar): `BENIOKU.md` özet ve kararlar; DeepSeek (`DEEPSEEK.md`, `D0`–`D13`) ve VPS ajanı (`VPS.md`, `V1`–`V6`) görev kartları; ajan raporları |
@@ -377,6 +378,8 @@ Yöntem, Not. Ayarlar > Görünüm'den hangilerinin görüneceği seçilir.
     python -m unittest sunucu.test_sunucu        yalnız sunucu testleri
     python sunucu/sunucu.py                      yükleme sunucusu (yerel)
     pyinstaller sayac_gui.spec                   EXE → dist/sayac_gui.exe
+    powershell -ExecutionPolicy Bypass -File araclar\paket_yap.ps1 -Surum 2.1.0
+                                                 Windows'ta tam paket: test + EXE + ZIP + SHA-256
 
 Test paketleri: `gereksinimler-test.txt`. Python paketleri: `pypdf`, `pypdfium2`, `Pillow`, `olefile`, `tkinterdnd2`,
 `pywin32` (312, Word/PowerPoint COM), `cryptography` (50.0.2; `cffi` 2.1.1,
@@ -518,6 +521,8 @@ yenilendi.
 
 Yeni satır en üste. Biçim: `tarih — kim — ne değişti (hangi dosyalar)`.
 
+- 2026-12-05 — Claude — **Paket derleme betiği.** Yeni `araclar/paket_yap.ps1` (Windows/PowerShell): temiz `main` kontrolü, paketler, bütün testler, PyInstaller, paket klasörü (EXE, fiyatlar.json, KULLANIM/KURULUM notları, bulunursa SumatraPDF + lisans notu), ZIP ve SHA-256. `gereksinimler-test.txt` tam sürüm yerine en düşük sürüm (Pillow 10.2.0'ın Python 3.13 için hazır paketi yok). Sitedeki indirme paketi hâlâ 18 Kasım tarihli 2.0.0 (bütün düzeltmelerden önce); 2.1.0 bu betikle derlenecek.
+- 2026-11-24 — Claude — **Plan: 1.0 sonrası yapay zekâ ile dosya işleri (OpenAI).** Kullanıcı kararı: dört iş (baskı öncesi kontrol, ayar önerisi, müşteriye dosya yardımı, çeviri/düzeltme ek hizmeti) OpenAI API ile; VPS'te yerel model yok (bellek, ekran kartı yok). Görevler Y1–Y5, gizlilik kuralları, açık kararlar (`PLAN.md`). Kod değişmedi.
 - 2026-11-22 — Claude — **Tanıtım ve program sayfaları yeniden tasarlandı** (kullanıcı isteği, 24 Kasım; 1.0 öncesi "yeni özellik yok" kuralına kullanıcının onayladığı istisna). MotionSites eklentisinin yöntemiyle, "Orvante" düzeninden (açık editoryal kahraman, siyah şerit, kaydırınca dolan bildiri, çerçeveli adım paneli); dış kaynak yok (CSP 'self'): fotoğraf yerine telefon → QR → yazıcı SVG sahnesi, sistem yazı tipi. Yeni `sunucu/site/vitrin.css`, `vitrin.js`; `tanitim.html`, `program.html` baştan; `diller.js` 48 anahtar × 5 dil; `sunucu.py` STATIK'e iki dosya. `program.js` değişmedi. Test: `SiteTestleri.test_vitrin_sayfalari`. Chromium'da masaüstü/telefon/Arapça denendi, yatay taşma yok.
 - 2026-11-22 — Claude — **Sanal yazıcı uyarısı ve yönetici girişi mesajı.** `yazdir.sanal_yazici_mi` (PDF/XPS/OneNote/Faks): program bunlara baskı göndermez, açık uyarı verir; `yazdir.sumatra_hata_metni` SumatraPDF'in iç `ParseFlags` satırlarını hata metninden atar. Program girişinde yönetici e-postası + doğru şifre: sunucu 401 + `durum: yonetici` döner, program "dükkân hesabıyla girilir" der (`yazdir.py`, `sayac_gui.py`, `ayarlar_penceresi.giris_hata_metni`, `sunucu/sunucu.py`). Testler: `SanalYaziciTestleri` (2), `GirisHataMetniTestleri`, `test_yonetici_hesabiyla_program_girisi_aciklanir`.
 - 2026-11-23 — VPS'teki Claude — **`main` `00904c1` canlıya kuruldu** (Faz 1, Faz 2, D1–D13 sunucu değişiklikleri). 141 sunucu testi geçti, denetimler geçti (`gorevler/RAPOR_KURULUM.md`, `VPS_KURULUM.md` Kayıt). Kod değişmedi.
